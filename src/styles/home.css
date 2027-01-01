@@ -233,7 +233,7 @@
 }
 
 .home-btn-start--visible {
-  animation: btnSpringIn 0.56s var(--ease-spring) forwards;
+  animation: btnSpringIn 0.56s var(--ease-snap) forwards;
 }
 
 .home-btn-start:hover:not(:disabled) {
@@ -260,11 +260,11 @@
 }
 
 .home-btn-sub--about.is-visible {
-  animation: btnSpringIn 0.52s var(--ease-spring) 0.09s forwards;
+  animation: btnSpringIn 0.52s var(--ease-snap) 0.08s forwards;
 }
 
 .home-btn-sub--settings.is-visible {
-  animation: btnSpringIn 0.52s var(--ease-spring) 0.16s forwards;
+  animation: btnSpringIn 0.52s var(--ease-snap) 0.14s forwards;
 }
 
 .home-btn-sub--about:hover {
