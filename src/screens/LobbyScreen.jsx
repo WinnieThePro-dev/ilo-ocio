@@ -271,9 +271,13 @@ export function LobbyScreen({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Hit-test remote phone trackpad taps/clicks against the 12 color swatches & Start Game button!
+  // Hit-test remote phone trackpad taps/clicks (guarded against stale clicks across remounts!)
+  const mountedAtRef = useRef(Date.now());
+  const consumedClickTsRef = useRef(lastClickEvent?.ts || 0);
   useEffect(() => {
     if (!lastClickEvent) return;
+    if (lastClickEvent.ts <= consumedClickTsRef.current || lastClickEvent.ts < mountedAtRef.current) return;
+    consumedClickTsRef.current = lastClickEvent.ts;
     const { playerId, x, y } = lastClickEvent;
     const cx = x * window.innerWidth;
     const cy = y * window.innerHeight;

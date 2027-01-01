@@ -229,12 +229,12 @@ function serializeGameState(room) {
       phaseEndsAt: gs.phaseEndsAt,
       revealAt: gs.revealAt || null,
       replaySeq: gs.replaySeq || 0,
-      grooveId: roundData ? roundData.grooveId : 'boombap',
-      grooveName: roundData ? roundData.grooveName : 'Boom-Bap Funk',
-      grooveKoName: roundData ? roundData.grooveKoName : '붐뱁 펑크',
-      grooveColor: roundData ? roundData.grooveColor : '#F5831F',
-      bpm: roundData ? roundData.bpm : 103,
-      beatCount: roundData ? roundData.beatCount : 12,
+      grooveId: roundData ? roundData.grooveId : 'royalpop',
+      grooveName: roundData ? roundData.grooveName : 'Candy Crush Pop',
+      grooveKoName: roundData ? roundData.grooveKoName : '캔디 팝',
+      grooveColor: roundData ? roundData.grooveColor : '#EF477A',
+      bpm: roundData ? roundData.bpm : 137,
+      beatCount: roundData ? roundData.beatCount : 16,
       targetNotes: canShowNotes && roundData ? roundData.notes : [],
       submittedIds: gs.submittedIds.slice(),
       roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
@@ -895,7 +895,7 @@ function finalizeAngleRound(room) {
   emitRoomState(room);
 }
 
-// --- Beat Matching Game ("Drop the Brass!") ---
+// --- Beat Matching Game ("Hey! You're Late!") ---
 function startBeatGame(room, { skipInstructions = false } = {}) {
   clearRoomGameTimer(room);
   const totals = {};
@@ -1934,7 +1934,7 @@ io.on('connection', (socket) => {
     startAngleGame(room, { skipInstructions: true });
   });
 
-  // --- Beat Matching Game ("Drop the Brass!") ---
+  // --- Beat Matching Game ("Hey! You're Late!") ---
   socket.on('beat:instruction-nav', ({ action } = {}) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);

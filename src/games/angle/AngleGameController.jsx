@@ -13,7 +13,6 @@ import {
   getBaseTip,
   getRayTip,
 } from './angleMath.js';
-import { GridLines } from '../shape/ShapeGameHost.jsx';
 import { AngleTipComparisonSvg } from './AngleGameHost.jsx';
 import { getPlayerColor } from '../../data/colors.js';
 import { CrownIcon } from '../../components/MascotFace.jsx';
@@ -312,7 +311,6 @@ export function AngleGameController({
           }}
         >
           <svg viewBox={`0 0 ${ANGLE_STAGE_W} ${ANGLE_STAGE_H}`} className="ag-svg" preserveAspectRatio="xMidYMid meet">
-            <GridLines idPrefix="ctrl-ag" />
             <path
               d={`M ${bTip.x.toFixed(1)} ${bTip.y.toFixed(1)} A ${RAY_LEN} ${RAY_LEN} 0 0 0 ${topLeftTip.x.toFixed(1)} ${topLeftTip.y.toFixed(1)}`}
               fill="none"

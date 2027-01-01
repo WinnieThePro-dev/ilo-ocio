@@ -11,7 +11,6 @@ import {
   getBaseTip,
   getRayTip,
 } from './angleMath.js';
-import { GridLines } from '../shape/ShapeGameHost.jsx';
 import { getPlayerColor } from '../../data/colors.js';
 import { CrownIcon, MascotFace } from '../../components/MascotFace.jsx';
 import { audioEngine } from '../../audio/audioEngine.js';
@@ -45,7 +44,6 @@ export function AngleTipComparisonSvg({
   return (
     <>
       <svg viewBox={zoom.viewBox} className="ag-svg" preserveAspectRatio="xMidYMid slice">
-        <GridLines idPrefix={idPrefix} />
         {/* Faint dashed reference arc passing through the exact ray tip radius */}
         <circle
           cx={VERTEX_X}
@@ -539,7 +537,6 @@ export function AngleGameHost({
           <div className="sg-show-stage-box">
             <div className="ag-stage-frame">
               <svg viewBox={`0 0 ${ANGLE_STAGE_W} ${ANGLE_STAGE_H}`} className="ag-svg" preserveAspectRatio="xMidYMid meet">
-                <GridLines idPrefix="ag-show" />
                 <circle
                   cx={VERTEX_X}
                   cy={VERTEX_Y}
@@ -605,7 +602,6 @@ export function AngleGameHost({
           <div className="sg-pick-stage-box">
             <div className="ag-stage-frame" style={{ borderColor: '#FFFFFF' }}>
               <svg viewBox={`0 0 ${ANGLE_STAGE_W} ${ANGLE_STAGE_H}`} className="ag-svg" preserveAspectRatio="xMidYMid meet">
-                <GridLines idPrefix="ag-pick" />
                 <path
                   d={`M ${bTip.x.toFixed(1)} ${bTip.y.toFixed(1)} A ${RAY_LEN} ${RAY_LEN} 0 0 0 ${topLeftTip.x.toFixed(1)} ${topLeftTip.y.toFixed(1)}`}
                   fill="none"
@@ -789,7 +785,6 @@ export function AngleGameHost({
 
           <div id="angle-mini-drumroll" className="spot-mini-drumroll">
             <svg viewBox="0 0 800 500" className="ag-svg" style={{ position: 'absolute', inset: 0 }}>
-              <GridLines idPrefix="minidrum-ag" />
               <line x1="250" y1="360" x2="610" y2="360" stroke="#0F172A" strokeWidth="10" strokeLinecap="round" />
               <circle cx="250" cy="360" r="14" fill="#FFFFFF" stroke="#000" strokeWidth="6" />
               <g style={{ transformOrigin: '250px 360px' }} className="sg-drumroll-shape">

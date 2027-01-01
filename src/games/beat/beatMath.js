@@ -1,66 +1,74 @@
-// Shared Beat Matching math, grooves, voice-memo bar generator, and scoring (server.js + React)
+// Shared K-Pop Crowd "Hey!" timing math, 5 K-pop songs, voice-memo bar generator, and scoring
 
 export const BEAT_DURATION_MS = 7000;
 export const BEAT_TOTAL_ROUNDS = 3;
 export const WAVEFORM_BINS = 112;
 
-export const BASE_GROOVES = [
+export const KPOP_SONGS = [
   {
-    id: 'boombap',
-    name: 'Boom-Bap Funk',
-    koName: '붐뱁 펑크',
-    beatCount: 12,
+    id: 'royalpop',
+    name: 'Candy Crush Pop',
+    koName: '캔디 팝',
+    beatCount: 16,
     stepsPerBar: 16,
-    totalSteps: 48,
-    bpm: Math.round((12 / 7) * 60),
-    scale: [60, 63, 65, 67, 70, 72], // C minor pentatonic
+    totalSteps: 64,
+    bpm: Math.round((16 / 7) * 60),
+    keyRootMidi: 65, // F Major (Bbmaj7 -> C7 -> Am7 -> Dm7)
+    scale: [65, 69, 72, 74, 77],
+    color: '#EF477A',
+  },
+  {
+    id: 'seoulfunk',
+    name: 'Midnight Disco',
+    koName: '서울 디스코',
+    beatCount: 16,
+    stepsPerBar: 16,
+    totalSteps: 64,
+    bpm: Math.round((16 / 7) * 60),
+    keyRootMidi: 67, // G Minor (Gm9 -> C13 -> Fmaj7 -> D7)
+    scale: [67, 70, 74, 77, 79],
     color: '#F5831F',
   },
   {
-    id: 'house',
-    name: 'Electro Bounce',
-    koName: '일렉트로 바운스',
-    beatCount: 16,
-    stepsPerBar: 16,
-    totalSteps: 64,
-    bpm: Math.round((16 / 7) * 60),
-    scale: [62, 65, 67, 69, 72, 74], // D minor funk
-    color: '#4F66B0',
-  },
-  {
-    id: 'latin',
-    name: 'Bossa Clave',
-    koName: '보사 클라베',
+    id: 'dreamyrnb',
+    name: 'Velvet Groove',
+    koName: '벨벳 알앤비',
     beatCount: 12,
     stepsPerBar: 16,
     totalSteps: 48,
     bpm: Math.round((12 / 7) * 60),
-    scale: [65, 67, 69, 72, 74, 77], // F major jazz
-    color: '#7AC79B',
+    keyRootMidi: 63, // Eb Major (Abmaj7 -> Gm7 -> Fm9/Bb13)
+    scale: [63, 67, 70, 72, 75],
+    color: '#4F66B0',
   },
   {
-    id: 'chillhop',
-    name: 'Half-Time Groove',
-    koName: '하프타임 그루브',
-    beatCount: 8,
-    stepsPerBar: 16,
-    totalSteps: 32,
-    bpm: Math.round((8 / 7) * 60),
-    scale: [67, 70, 72, 74, 77, 79], // G minor
-    color: '#FFC82C',
-  },
-  {
-    id: 'reggaeton',
-    name: 'Dembow Pop',
-    koName: '뎀보우 팝',
+    id: 'hypercrush',
+    name: 'Cyber Crush',
+    koName: '사이버 크러시',
     beatCount: 16,
     stepsPerBar: 16,
     totalSteps: 64,
     bpm: Math.round((16 / 7) * 60),
-    scale: [69, 72, 74, 76, 79, 81], // A minor
-    color: '#EF477A',
+    keyRootMidi: 69, // A Minor (Am -> F -> C -> E7)
+    scale: [69, 72, 76, 79, 81],
+    color: '#FFC82C',
+  },
+  {
+    id: 'sunshine',
+    name: 'Bubblegum Bounce',
+    koName: '버블검 바운스',
+    beatCount: 16,
+    stepsPerBar: 16,
+    totalSteps: 64,
+    bpm: Math.round((16 / 7) * 60),
+    keyRootMidi: 60, // C Major (Fmaj7 -> G6 -> Em7 -> Am9)
+    scale: [60, 64, 67, 69, 72],
+    color: '#7AC79B',
   },
 ];
+
+// Re-export for backwards compatibility
+export const BASE_GROOVES = KPOP_SONGS;
 
 function randRange(min, max) {
   return min + Math.random() * (max - min);
@@ -79,105 +87,127 @@ function shuffle(arr) {
   return copy;
 }
 
-function buildRandomTrumpetNotes(groove) {
-  const scale = groove.scale;
-  const pickNote = (prevMidi = null) => {
-    if (prevMidi === null || Math.random() < 0.32) {
-      return scale[randInt(0, scale.length - 1)];
-    }
-    const candidates = scale.filter((n) => n !== prevMidi);
-    return candidates[randInt(0, candidates.length - 1)] ?? scale[0];
+/**
+ * Generates rhythmic concert-crowd "Hey!" / "HEEEEY!" fanchants locked cleanly to the song's
+ * 8th/16th-note musical grid so the cheering crowd grooves naturally with the K-pop song.
+ */
+function buildRandomCrowdHeys(song) {
+  const stepMs = BEAT_DURATION_MS / song.totalSteps;
+  const maxEnd = 6550;
+  const snapToGrid = (ms, div = 2) => {
+    const unit = stepMs * div;
+    return Math.round(ms / unit) * unit;
   };
 
-  // Guarantee variety: 1-2 long sustained notes + 1 fast burst + short staccato/random hits
-  const motifDeck = [
+  // Guarantee variety: 1-2 long sustained "HEEEEY!", 1 fast burst "HEY! HEY! (HEY!)", plus short/syncopated pops
+  const motifDeck = shuffle([
     'long',
     'burst',
     'short',
     'short',
-    Math.random() < 0.65 ? 'long' : 'solo',
-    Math.random() < 0.55 ? 'burst' : 'solo',
+    Math.random() < 0.72 ? 'long' : 'short',
+    Math.random() < 0.55 ? 'burst' : 'sync',
     'short',
-    'solo',
-  ];
-  const ordered = shuffle(motifDeck);
+    'sync',
+  ]);
 
-  const notes = [];
-  let t = Math.round(randRange(380, 620));
-  const maxEnd = 6550;
-  let lastMidi = null;
+  const heys = [];
+  let cursor = Math.max(420, snapToGrid(randRange(420, 780), 2));
 
-  for (let mIdx = 0; mIdx < ordered.length && t < maxEnd - 180; mIdx++) {
-    const kind = ordered[mIdx];
+  for (let i = 0; i < motifDeck.length && cursor < maxEnd - 180; i++) {
+    const kind = motifDeck[i];
     if (kind === 'long') {
-      const dur = Math.round(randRange(480, 860));
-      if (t + dur <= maxEnd) {
-        const midi = pickNote(lastMidi);
-        notes.push({ startMs: t, endMs: t + dur, noteMidi: midi });
-        lastMidi = midi;
-        t += dur + Math.round(randRange(180, 420));
+      const dur = Math.round(randRange(460, 860));
+      if (cursor + dur <= maxEnd) {
+        heys.push({
+          startMs: Math.round(cursor),
+          endMs: Math.round(cursor + dur),
+          isLong: true,
+          noteMidi: song.keyRootMidi,
+        });
+        cursor = snapToGrid(cursor + dur + randRange(220, 480), 2);
       }
     } else if (kind === 'burst') {
       const hits = randInt(2, 3);
-      const step = Math.round(randRange(155, 210));
-      const burstMidi = pickNote(lastMidi);
+      const stepUnit = Math.max(155, Math.round(stepMs * 2)); // tight musical 8th-note fanchant burst!
       for (let h = 0; h < hits; h++) {
-        const dur = Math.round(randRange(95, 125));
-        if (t + dur > maxEnd) break;
-        const midi = h === hits - 1 && Math.random() < 0.45 ? pickNote(burstMidi) : burstMidi;
-        notes.push({ startMs: t, endMs: t + dur, noteMidi: midi });
-        lastMidi = midi;
-        if (h < hits - 1) t += step;
-        else t += dur + Math.round(randRange(210, 480));
+        const dur = Math.round(Math.min(145, Math.max(115, stepUnit - 45)));
+        if (cursor + dur > maxEnd) break;
+        heys.push({
+          startMs: Math.round(cursor),
+          endMs: Math.round(cursor + dur),
+          isLong: false,
+          noteMidi: song.keyRootMidi,
+        });
+        if (h < hits - 1) cursor += stepUnit;
+        else cursor = snapToGrid(cursor + dur + randRange(260, 560), 2);
       }
-    } else if (kind === 'short') {
-      const dur = Math.round(randRange(115, 175));
-      if (t + dur <= maxEnd) {
-        const midi = pickNote(lastMidi);
-        notes.push({ startMs: t, endMs: t + dur, noteMidi: midi });
-        lastMidi = midi;
-        t += dur + Math.round(randRange(170, 520));
+    } else if (kind === 'sync') {
+      const offStart = snapToGrid(cursor + stepMs, 1); // spicy 16th/offbeat cheer!
+      const dur = Math.round(randRange(140, 240));
+      if (offStart + dur <= maxEnd) {
+        heys.push({
+          startMs: Math.round(offStart),
+          endMs: Math.round(offStart + dur),
+          isLong: false,
+          noteMidi: song.keyRootMidi,
+        });
+        cursor = snapToGrid(offStart + dur + randRange(220, 540), 2);
       }
     } else {
-      const dur = Math.round(randRange(180, 320));
-      if (t + dur <= maxEnd) {
-        const midi = pickNote(lastMidi);
-        notes.push({ startMs: t, endMs: t + dur, noteMidi: midi });
-        lastMidi = midi;
-        t += dur + Math.round(randRange(220, 620));
+      const dur = Math.round(randRange(130, 190));
+      if (cursor + dur <= maxEnd) {
+        heys.push({
+          startMs: Math.round(cursor),
+          endMs: Math.round(cursor + dur),
+          isLong: false,
+          noteMidi: song.keyRootMidi,
+        });
+        cursor = snapToGrid(cursor + dur + randRange(220, 540), 2);
       }
     }
 
-    if (notes.length >= 11) break;
+    if (heys.length >= 11) break;
   }
 
-  // Ensure at least 7 notes if random gaps landed long
-  while (notes.length < 7) {
-    const gapIdx = notes.length > 0 ? notes[notes.length - 1].endMs + 140 : 420;
-    if (gapIdx + 140 <= maxEnd) {
-      const midi = pickNote(lastMidi);
-      notes.push({ startMs: gapIdx, endMs: gapIdx + 140, noteMidi: midi });
-      lastMidi = midi;
+  // Ensure at least 7 cheers total
+  while (heys.length < 7) {
+    const startMs = heys.length > 0 ? Math.round(heys[heys.length - 1].endMs + Math.max(160, stepMs * 2)) : 460;
+    const dur = 155;
+    if (startMs + dur <= maxEnd) {
+      heys.push({ startMs, endMs: startMs + dur, isLong: false, noteMidi: song.keyRootMidi });
     } else {
       break;
     }
   }
 
-  // Enforce >= 105ms silence gap cleanly
+  // Guarantee clean >= 105ms gap and accurate isLong flag
   const clean = [];
-  for (const n of notes) {
+  for (const h of heys) {
     if (!clean.length) {
-      clean.push(n);
+      clean.push({ ...h, isLong: h.endMs - h.startMs >= 340 });
       continue;
     }
     const prev = clean[clean.length - 1];
-    const startMs = Math.max(prev.endMs + 105, n.startMs);
+    const startMs = Math.max(prev.endMs + 105, h.startMs);
     if (startMs + 95 <= maxEnd) {
+      const endMs = Math.min(maxEnd, Math.max(startMs + 95, h.endMs));
       clean.push({
         startMs,
-        endMs: Math.min(maxEnd, Math.max(startMs + 95, n.endMs)),
-        noteMidi: n.noteMidi,
+        endMs,
+        isLong: endMs - startMs >= 340,
+        noteMidi: h.noteMidi,
       });
+    }
+  }
+
+  // Guarantee at least 1 long "HEEEEY!" if random ordering skipped it
+  if (clean.length > 0 && !clean.some((h) => h.isLong)) {
+    const idx = clean.length - 1;
+    const targetEnd = Math.min(maxEnd, clean[idx].startMs + 560);
+    if (targetEnd - clean[idx].startMs >= 380) {
+      clean[idx].endMs = targetEnd;
+      clean[idx].isLong = true;
     }
   }
 
@@ -185,10 +215,10 @@ function buildRandomTrumpetNotes(groove) {
 }
 
 export function generateBeatRounds(count = BEAT_TOTAL_ROUNDS) {
-  const pickedGrooves = shuffle(BASE_GROOVES);
+  const pickedSongs = shuffle(KPOP_SONGS);
   const rounds = [];
   for (let i = 0; i < count; i++) {
-    const g = pickedGrooves[i % pickedGrooves.length];
+    const g = pickedSongs[i % pickedSongs.length];
     rounds.push({
       round: i + 1,
       grooveId: g.id,
@@ -199,7 +229,7 @@ export function generateBeatRounds(count = BEAT_TOTAL_ROUNDS) {
       beatCount: g.beatCount,
       stepsPerBar: g.stepsPerBar,
       totalSteps: g.totalSteps,
-      notes: buildRandomTrumpetNotes(g),
+      notes: buildRandomCrowdHeys(g),
     });
   }
   return rounds;
@@ -259,7 +289,6 @@ export function buildVoiceMemoBars(events = [], bins = WAVEFORM_BINS, durationMs
 
       if (ov > 0) {
         const rel = (tCenter - ev.startMs) / len;
-        // Sharp attack spike at onset -> textured harmonic sustain -> soft release tail
         if (tCenter - ev.startMs < 55) {
           maxVal = Math.max(maxVal, 0.96 + 0.04 * Math.sin(i * 3.1 + k));
         } else if (ev.endMs - tCenter < 50) {
@@ -270,10 +299,8 @@ export function buildVoiceMemoBars(events = [], bins = WAVEFORM_BINS, durationMs
           maxVal = Math.max(maxVal, wave * taper);
         }
       } else if (tCenter < ev.startMs && ev.startMs - tCenter < binMs * 0.85) {
-        // Subtle pre-attack transient shoulder
         maxVal = Math.max(maxVal, 0.24);
       } else if (tCenter > ev.endMs && tCenter - ev.endMs < binMs * 0.85) {
-        // Subtle release shoulder
         maxVal = Math.max(maxVal, 0.19);
       }
     }

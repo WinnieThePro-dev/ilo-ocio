@@ -113,7 +113,9 @@ function HostApp() {
       audioEngine.playSfx('trackpadTap');
       const ts = Date.now();
       setTappedMap((m) => ({ ...m, [playerId]: ts }));
-      setLastClickEvent({ playerId, x, y, ts });
+      if (screenRef.current === 'lobby' || screenRef.current === 'hub') {
+        setLastClickEvent({ playerId, x, y, ts });
+      }
     };
 
     const p2p = new HostP2PManager({
@@ -147,8 +149,10 @@ function HostApp() {
         state.screen === 'game:angle' ||
         state.screen === 'game:beat'
       ) {
+        if (state.screen !== screenRef.current) setLastClickEvent(null);
         setScreen(state.screen);
       } else if (state.screen === 'lobby' && screenRef.current !== 'home') {
+        if (screenRef.current !== 'lobby') setLastClickEvent(null);
         setScreen('lobby');
       }
     });
@@ -188,6 +192,7 @@ function HostApp() {
 
     socket.on('game:started', () => {
       audioEngine.playSfx('gameStartFanfare');
+      setLastClickEvent(null);
       setScreen('hub');
     });
 
@@ -197,12 +202,18 @@ function HostApp() {
     };
   }, []);
 
+  useEffect(() => {
+    setLastClickEvent(null);
+  }, [screen]);
+
   const navigateWithLoading = (targetScreen, durationMs = 2600) => {
+    setLastClickEvent(null);
     setLoadingDuration(durationMs);
     setNextScreen(targetScreen);
     setLoading(true);
     setTimeout(() => {
       // Switch underneath while screen is still black!
+      setLastClickEvent(null);
       setScreen(targetScreen);
       socketRef.current?.emit('host:set-screen', { screen: targetScreen });
     }, Math.round(durationMs * 0.65));

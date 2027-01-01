@@ -154,9 +154,13 @@ export function GameHubScreen({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Crown-only phone cursor click hit-testing!
+  // Crown-only phone cursor click hit-testing (guarded against stale clicks across remounts!)
+  const mountedAtRef = useRef(Date.now());
+  const consumedClickTsRef = useRef(lastClickEvent?.ts || 0);
   useEffect(() => {
     if (!lastClickEvent) return;
+    if (lastClickEvent.ts <= consumedClickTsRef.current || lastClickEvent.ts < mountedAtRef.current) return;
+    consumedClickTsRef.current = lastClickEvent.ts;
     const { playerId, x, y } = lastClickEvent;
     if (playerId !== crownId) {
       audioEngine.playSfx('hover');

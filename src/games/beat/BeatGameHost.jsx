@@ -11,15 +11,17 @@ const GUIDE_SLIDES = [
   { img: '/images/guide-beat-3.png', num: 3, titleKey: 'beatGuide3Title', bodyKey: 'beatGuide3Body' },
 ];
 
-function TrumpetSvg({ color = '#0F172A' }) {
+function CrowdCheerSvg({ color = '#0F172A' }) {
   return (
     <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M8 34h28l18-13v26L36 34" fill="#FFF7ED" />
-      <path d="M18 34v8c0 3 2 5 5 5h6c3 0 5-2 5-5v-8" />
-      <line x1="22" y1="24" x2="22" y2="34" />
-      <line x1="27" y1="24" x2="27" y2="34" />
-      <line x1="32" y1="24" x2="32" y2="34" />
-      <line x1="8" y1="30" x2="8" y2="38" />
+      {/* K-pop glowing star lightstick */}
+      <line x1="20" y1="54" x2="31" y2="34" strokeWidth="7" stroke="#0F172A" />
+      <line x1="20" y1="54" x2="31" y2="34" strokeWidth="3.5" stroke="#F8FAFC" />
+      <circle cx="38" cy="22" r="14" fill="#FFF7ED" stroke={color} strokeWidth="3.5" />
+      <polygon points="38,13 41,19 47,20 42.5,24 43.8,30 38,27 32.2,30 33.5,24 29,20 35,19" fill="#EF477A" stroke={color} strokeWidth="2" strokeLinejoin="round" />
+      {/* Crowd cheer wave rays */}
+      <path d="M54 14a16 16 0 0 1 0 18" stroke="#0F172A" strokeWidth="3" />
+      <path d="M12 16a12 12 0 0 0-2 14" stroke="#0F172A" strokeWidth="3" />
     </svg>
   );
 }
@@ -87,7 +89,7 @@ export function BeatGameHost({
     playbackRef.current = new BeatPlaybackSession();
   }
 
-  // Mute lobby BGM completely on mount so Beat grooves & trumpet are crystal clear!
+  // Mute lobby BGM completely on mount so K-pop songs & crowd Hey!s are crystal clear!
   useEffect(() => {
     audioEngine.duckBgm(0, 0.12);
     return () => {
@@ -108,7 +110,7 @@ export function BeatGameHost({
     playbackRef.current?.play({
       grooveId: game.grooveId,
       notes: targetNotes,
-      includeTrumpet: true,
+      includeHeys: true,
       onProgress: (p) => setReplayPct(p * 100),
       onComplete: () => {
         setIsReplaying(false);
@@ -146,16 +148,16 @@ export function BeatGameHost({
       playbackRef.current?.play({
         grooveId: game.grooveId,
         notes: game.targetNotes || [],
-        includeTrumpet: true,
+        includeHeys: true,
         onProgress: (p) => setPlaybackPct(p * 100),
         onNoteActive: (n) => setNoteActive(n),
       });
     } else if (phase === 'tap' && game?.grooveId) {
-      // ONLY base beat — zero trumpet, zero extra SFX!
+      // ONLY K-pop music — zero crowd Hey!s, zero extra SFX!
       playbackRef.current?.play({
         grooveId: game.grooveId,
         notes: [],
-        includeTrumpet: false,
+        includeHeys: false,
         onProgress: (p) => setPlaybackPct(p * 100),
       });
     } else if (phase === 'reveal') {
@@ -312,7 +314,7 @@ export function BeatGameHost({
         <header className="cg-topbar">
           <div className="cg-title-pill">
             <MascotFace ringColor="#000000" eyeColor="#000000" style={{ width: 28, height: 28 }} />
-            <span>{lang === 'ko' ? '박자 실화냐?!' : 'Drop the Brass!'}</span>
+            <span>{lang === 'ko' ? '떼창 실화냐?!' : "Hey! You're Late!"}</span>
           </div>
           <div className="cg-step-pill">{t('colorGuideStep', { n: page + 1 })}</div>
           <button
@@ -388,19 +390,19 @@ export function BeatGameHost({
       <div id="beat-intro-screen" className="cg-host cg-host--studio">
         <div className="bg-stage-panel">
           <span className="cg-round-badge">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F' }}>
+          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F', color: game?.grooveId === 'dreamyrnb' ? '#FFFFFF' : '#000000' }}>
             {lang === 'ko' ? game?.grooveKoName : game?.grooveName} • {game?.bpm} BPM
           </span>
           <h1 className="cg-countdown-label" style={{ fontSize: 'clamp(2.2rem, 5vw, 3.6rem)' }}>
             {t('beatListenClosely')}
           </h1>
-          <TrumpetSvg />
+          <CrowdCheerSvg />
         </div>
       </div>
     );
   }
 
-  // --- Phase 3: Listen to Base Beat + Trumpet Example (7.0s) ---
+  // --- Phase 3: Listen to K-Pop Song + Crowd Hey!s (7.0s) ---
   if (phase === 'listen') {
     const eqCount = 24;
     const isHot = Boolean(noteActive);
@@ -412,7 +414,7 @@ export function BeatGameHost({
         <header className="cg-pick-header">
           <span className="cg-pick-round-pill">{t('roundLabel', { n: round, total: totalRounds })}</span>
           <span className="cg-show-pill">{t('beatListenTitle')}</span>
-          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F', fontSize: '0.84rem' }}>
+          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F', color: game?.grooveId === 'dreamyrnb' ? '#FFFFFF' : '#000000', fontSize: '0.84rem' }}>
             {lang === 'ko' ? game?.grooveKoName : game?.grooveName}
           </span>
         </header>
@@ -420,7 +422,7 @@ export function BeatGameHost({
         <div className="bg-stage-panel">
           <div className="bg-trumpet-stage">
             <div className={`bg-trumpet-icon ${isHot ? 'bg-trumpet-icon--hot' : ''}`}>
-              <TrumpetSvg />
+              <CrowdCheerSvg />
             </div>
             <div className="bg-eq-bars" aria-hidden="true">
               {Array.from({ length: eqCount }).map((_, idx) => {
@@ -437,6 +439,9 @@ export function BeatGameHost({
                 );
               })}
             </div>
+            <span className={`bg-hey-pop ${isHot ? (noteActive?.isLong ? 'bg-hey-pop--long' : 'bg-hey-pop--active') : ''}`}>
+              {isHot ? (noteActive?.isLong ? t('beatHoldWord') : t('beatTapWord')) : 'HEY?'}
+            </span>
           </div>
 
           <div className="sg-show-bar" style={{ width: 'min(640px, 86vw)' }}>
@@ -563,7 +568,7 @@ export function BeatGameHost({
                 <span className="bg-track-name">{t('beatOriginalTrack')}</span>
               </div>
               <span className="bg-track-pts" style={{ color: '#0F172A' }}>
-                {targetNotes.length} {lang === 'ko' ? '음' : 'notes'}
+                {targetNotes.length} {lang === 'ko' ? '회' : 'heys'}
               </span>
             </div>
             <MemoWaveform bars={originalBars} color="#FFC82C" playheadPct={replayPct} />
