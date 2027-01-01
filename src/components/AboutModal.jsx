@@ -35,6 +35,7 @@ export function AboutModal({ open, onClose, lang, t }) {
     audioEngine.playSfx('click');
 
     const payload = {
+      _subject: `[ilo ocio] ${category.toUpperCase()} feedback`,
       category,
       message: message.trim(),
       contact: contact.trim(),
@@ -52,8 +53,14 @@ export function AboutModal({ open, onClose, lang, t }) {
           body: JSON.stringify(payload),
         });
         setDelivered(res.ok);
+        if (res.ok) {
+          setMessage('');
+          setContact('');
+          audioEngine.playSfx('crownTransfer');
+        } else {
+          audioEngine.playSfx('error');
+        }
         setView('sent');
-        audioEngine.playSfx('crownTransfer');
         setSending(false);
         return;
       }
