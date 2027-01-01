@@ -275,4 +275,197 @@ export const SFX = {
     playTone(ctx, dest, { type: 'square', freq: 185, endFreq: 150, duration: 0.09, gain: 0.06 });
     playTone(ctx, dest, { type: 'square', freq: 150, endFreq: 120, start: 0.1, duration: 0.12, gain: 0.06 });
   },
+
+  // --- Game Hub & Color Sensitivity Game ---
+  slideFlip(ctx, dest) {
+    playNoise(ctx, dest, { duration: 0.11, gain: 0.065, freq: 1600, q: 1.1 });
+    playTone(ctx, dest, { type: 'triangle', freq: 420, endFreq: 760, duration: 0.09, gain: 0.12, attack: 0.004 });
+  },
+
+  randomSpin(ctx, dest) {
+    const notes = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      playTone(ctx, dest, { type: 'triangle', freq: f, start: i * 0.045, duration: 0.11, gain: 0.12, attack: 0.004 });
+    });
+    playNoise(ctx, dest, { start: 0.24, duration: 0.14, gain: 0.05, freq: 3400, type: 'highpass' });
+  },
+
+  countdownTick(ctx, dest, num = 3) {
+    const pitchMap = { 3: 392.0, 2: 493.88, 1: 587.33 };
+    const f = pitchMap[num] || 440;
+    playTone(ctx, dest, { type: 'triangle', freq: f, endFreq: f * 0.96, duration: 0.18, gain: 0.28, attack: 0.004 });
+    playTone(ctx, dest, { type: 'sine', freq: f * 0.5, endFreq: f * 0.38, duration: 0.2, gain: 0.22, attack: 0.004 });
+    playNoise(ctx, dest, { duration: 0.035, gain: 0.08, freq: 1800, q: 2.0 });
+  },
+
+  countdownGo(ctx, dest) {
+    const chord = [523.25, 659.25, 783.99, 1046.5];
+    chord.forEach((f, i) => {
+      playTone(ctx, dest, { type: 'triangle', freq: f, start: i * 0.015, duration: 0.36, gain: 0.16, attack: 0.004 });
+    });
+    playTone(ctx, dest, { type: 'sine', freq: 196, endFreq: 98, duration: 0.28, gain: 0.28, attack: 0.004 });
+    playNoise(ctx, dest, { duration: 0.14, gain: 0.06, freq: 3800, type: 'highpass' });
+  },
+
+  showTick(ctx, dest, secLeft = 6) {
+    const urgent = secLeft <= 3;
+    const f = urgent ? 987.77 : 740;
+    playTone(ctx, dest, { type: 'sine', freq: f, endFreq: f * 0.9, duration: 0.06, gain: urgent ? 0.16 : 0.09, attack: 0.003 });
+    if (urgent) {
+      playTone(ctx, dest, { type: 'triangle', freq: f * 1.5, duration: 0.05, gain: 0.06, attack: 0.003 });
+    }
+  },
+
+  colorHide(ctx, dest) {
+    playNoise(ctx, dest, { duration: 0.18, gain: 0.1, freq: 1100, q: 0.9 });
+    playTone(ctx, dest, { type: 'sine', freq: 680, endFreq: 190, duration: 0.18, gain: 0.2, attack: 0.004 });
+    playTone(ctx, dest, { type: 'triangle', freq: 340, endFreq: 140, start: 0.03, duration: 0.16, gain: 0.11 });
+  },
+
+  pickerLockIn(ctx, dest) {
+    playTone(ctx, dest, { type: 'sine', freq: 587.33, endFreq: 880, duration: 0.09, gain: 0.2, attack: 0.004 });
+    playTone(ctx, dest, { type: 'triangle', freq: 1174.66, start: 0.055, duration: 0.16, gain: 0.12, attack: 0.004 });
+    playTone(ctx, dest, { type: 'sine', freq: 1567.98, start: 0.09, duration: 0.2, gain: 0.08, attack: 0.004 });
+  },
+
+  timerUrgent(ctx, dest, secLeft = 5) {
+    const boost = Math.max(0, 6 - secLeft) * 0.015;
+    playTone(ctx, dest, { type: 'square', freq: 880 + (6 - secLeft) * 55, endFreq: 720, duration: 0.065, gain: 0.065 + boost, attack: 0.003 });
+    playTone(ctx, dest, { type: 'sine', freq: 220, endFreq: 140, duration: 0.075, gain: 0.16, attack: 0.003 });
+  },
+
+  drumroll(ctx, dest, durationSec = 2.65) {
+    // Realistic crescendo snare drumroll (~42 rapid hits, accelerating spacing, L/R stick variation)
+    const sampleRate = ctx.sampleRate;
+    const noiseLen = Math.floor(sampleRate * 0.065);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const baseTime = now(ctx);
+    let elapsed = 0;
+    let step = 0;
+    while (elapsed < durationSec) {
+      const progress = Math.min(1, elapsed / durationSec);
+      const spacing = 0.076 - 0.032 * progress; // 76ms -> 44ms
+      const hitGain = 0.035 + 0.23 * Math.pow(progress, 1.85);
+      const hitTime = baseTime + elapsed;
+      const isRightStick = step % 2 === 0;
+
+      // Snare wire burst
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((isRightStick ? 2450 : 2280) + progress * 480, hitTime);
+      bp.Q.setValueAtTime(1.4, hitTime);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, hitTime);
+      ng.gain.linearRampToValueAtTime(hitGain, hitTime + 0.003);
+      ng.gain.exponentialRampToValueAtTime(0.0001, hitTime + 0.048);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(dest);
+      src.start(hitTime);
+      src.stop(hitTime + 0.055);
+
+      // Subtle snare shell thump
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = 'triangle';
+      const shellFreq = (isRightStick ? 196 : 182) + progress * 24;
+      osc.frequency.setValueAtTime(shellFreq, hitTime);
+      osc.frequency.exponentialRampToValueAtTime(105, hitTime + 0.036);
+      og.gain.setValueAtTime(0.0001, hitTime);
+      og.gain.linearRampToValueAtTime(hitGain * 0.48, hitTime + 0.003);
+      og.gain.exponentialRampToValueAtTime(0.0001, hitTime + 0.04);
+      osc.connect(og);
+      og.connect(dest);
+      osc.start(hitTime);
+      osc.stop(hitTime + 0.046);
+
+      elapsed += spacing;
+      step += 1;
+    }
+  },
+
+  revealTada(ctx, dest) {
+    // Deep timpani drop
+    playTone(ctx, dest, { type: 'sine', freq: 155.56, endFreq: 65.41, duration: 0.55, gain: 0.36, attack: 0.004 });
+    // Rich major-9th brass/bell swell
+    const chord = [261.63, 329.63, 392.0, 493.88, 587.33];
+    const baseTime = now(ctx);
+    chord.forEach((f, i) => {
+      const t = baseTime + i * 0.015;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(f, t);
+      osc2.frequency.setValueAtTime(f * 2, t);
+      osc1.detune.setValueAtTime((i % 2 === 0 ? -1 : 1) * 4, t);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(850, t);
+      lp.frequency.exponentialRampToValueAtTime(3800, t + 0.1);
+      lp.frequency.exponentialRampToValueAtTime(1600, t + 0.9);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+      osc1.connect(lp);
+      osc2.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc1.start(t);
+      osc2.start(t);
+      osc1.stop(t + 1.05);
+      osc2.stop(t + 1.05);
+    });
+    // Cymbal shimmer crash
+    playNoise(ctx, dest, { duration: 0.42, gain: 0.085, freq: 4400, type: 'highpass', q: 0.7 });
+    playNoise(ctx, dest, { duration: 0.65, gain: 0.045, freq: 7200, type: 'highpass', q: 0.6 });
+  },
+
+  podiumPop(ctx, dest, stepIdx = 0, total = 2) {
+    const pent = [392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const ratio = total <= 1 ? 1 : stepIdx / (total - 1);
+    const idx = Math.min(pent.length - 1, Math.round(ratio * (pent.length - 2)));
+    const f = pent[idx];
+    playTone(ctx, dest, { type: 'sine', freq: f * 0.78, endFreq: f, duration: 0.12, gain: 0.22, attack: 0.004 });
+    playTone(ctx, dest, { type: 'triangle', freq: f * 2, start: 0.03, duration: 0.14, gain: 0.09, attack: 0.004 });
+  },
+
+  roundWin(ctx, dest) {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      playTone(ctx, dest, { type: 'triangle', freq: f, start: i * 0.055, duration: 0.34, gain: 0.14, attack: 0.004 });
+      playTone(ctx, dest, { type: 'sine', freq: f * 2, start: i * 0.055 + 0.015, duration: 0.2, gain: 0.055 });
+    });
+    playNoise(ctx, dest, { start: 0.22, duration: 0.2, gain: 0.05, freq: 5200, type: 'highpass' });
+  },
+
+  finalFanfare(ctx, dest) {
+    // Celebratory 5-round champion victory fanfare!
+    playTone(ctx, dest, { type: 'sine', freq: 130.81, endFreq: 65.41, duration: 0.5, gain: 0.32, attack: 0.004 });
+    const fanfare = [
+      { f: 523.25, s: 0.0, d: 0.16 },
+      { f: 659.25, s: 0.12, d: 0.16 },
+      { f: 783.99, s: 0.24, d: 0.16 },
+      { f: 1046.5, s: 0.38, d: 0.9 },
+      { f: 1318.51, s: 0.38, d: 0.9 },
+      { f: 1567.98, s: 0.38, d: 0.9 },
+      { f: 783.99, s: 0.38, d: 0.9 },
+      { f: 523.25, s: 0.38, d: 0.9 },
+    ];
+    fanfare.forEach(({ f, s, d }) => {
+      playTone(ctx, dest, { type: 'triangle', freq: f, start: s, duration: d, gain: s >= 0.38 ? 0.12 : 0.16, attack: 0.005 });
+    });
+    [1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => {
+      playTone(ctx, dest, { type: 'sine', freq: f, start: 0.52 + i * 0.06, duration: 0.65, gain: 0.075, attack: 0.004 });
+    });
+    playNoise(ctx, dest, { start: 0.38, duration: 0.48, gain: 0.075, freq: 4800, type: 'highpass' });
+  },
 };

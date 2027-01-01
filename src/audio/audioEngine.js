@@ -73,6 +73,7 @@ class AudioEngine {
     this.bgm = new ProceduralBGM();
     this.prefs = loadPrefs();
     this.desiredBgmMode = null;
+    this.bgmDuckFactor = 1;
 
     // Smooth large-drum beat timeline state
     this.beatPulse = 0;
@@ -246,7 +247,7 @@ class AudioEngine {
     savePrefs(this.prefs);
     if (this.ctx) {
       const t = this.ctx.currentTime;
-      this.bgmGain.gain.setTargetAtTime(this.prefs.music ? 0.58 : 0, t, 0.08);
+      this.bgmGain.gain.setTargetAtTime(this.prefs.music ? 0.58 * this.bgmDuckFactor : 0, t, 0.08);
       this.sfxGain.gain.setTargetAtTime(this.prefs.sfx ? 0.92 : 0, t, 0.04);
     }
     if (!this.prefs.music) {
@@ -256,8 +257,16 @@ class AudioEngine {
     }
   }
 
+  duckBgm(factor = 1, rampSec = 0.2) {
+    this.bgmDuckFactor = Math.max(0, Math.min(1, factor));
+    if (!this.ctx || !this.bgmGain) return;
+    const target = this.prefs.music ? 0.58 * this.bgmDuckFactor : 0;
+    this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, Math.max(0.03, rampSec * 0.45));
+  }
+
   startBgm(mode = 'home') {
     this.desiredBgmMode = mode;
+    this.bgmDuckFactor = 1;
     if (!this.prefs.music) return;
     const ctx = this.ensureContext();
     if (!ctx) return;

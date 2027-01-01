@@ -300,6 +300,16 @@
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
 }
 
+.ctrl-banner--warn {
+  background: #C2410C;
+  color: #FFFFFF;
+}
+
+.ctrl-banner--ok {
+  background: #166534;
+  color: #FFFFFF;
+}
+
 /* Distinct Anodized Titanium-Graphite Magic Trackpad Surface */
 .mac-trackpad {
   flex: 1;
@@ -496,6 +506,7 @@
 }
 
 .ctrl-root .toast-pill {
+  top: 76px;
   background: #0F172A;
   color: #FFFFFF;
   border: 1px solid #334155;

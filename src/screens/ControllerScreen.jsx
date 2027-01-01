@@ -6,6 +6,78 @@ import { CrownTransferModal } from '../components/CrownTransferModal.jsx';
 import { LandscapeGuard } from '../components/LandscapeGuard.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
 import { PlayerP2PClient } from '../net/p2pCursor.js';
+import { ColorGameController } from '../games/color/ColorGameController.jsx';
+
+const SESSION_KEY = 'ilo_ocio_sessions_v1';
+const TAB_SESSION_KEY = 'ilo_ocio_tab_session_v1';
+const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
+
+function readStore(storage, key) {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function loadSavedSessions() {
+  const now = Date.now();
+  const rooms = {};
+  const shared = readStore(localStorage, SESSION_KEY);
+  for (const [code, entry] of Object.entries(shared?.rooms || {})) {
+    if (entry && entry.token && now - (entry.savedAt || 0) < SESSION_TTL_MS) {
+      rooms[code] = entry;
+    }
+  }
+  // Per-tab sessionStorage overrides shared localStorage so multiple test-phone tabs stay isolated!
+  const tab = readStore(sessionStorage, TAB_SESSION_KEY);
+  if (tab && tab.roomCode && tab.token && now - (tab.savedAt || 0) < SESSION_TTL_MS) {
+    rooms[tab.roomCode] = { token: tab.token, nickname: tab.nickname || '', savedAt: tab.savedAt };
+  }
+  return {
+    rooms,
+    lastNickname: typeof shared?.lastNickname === 'string' ? shared.lastNickname : '',
+  };
+}
+
+function saveRoomSession(code, token, nickname) {
+  if (!code || !token) return;
+  const upper = code.toUpperCase();
+  const savedAt = Date.now();
+  try {
+    sessionStorage.setItem(
+      TAB_SESSION_KEY,
+      JSON.stringify({ roomCode: upper, token, nickname: nickname || '', savedAt })
+    );
+  } catch {}
+  try {
+    const shared = readStore(localStorage, SESSION_KEY) || { rooms: {}, lastNickname: '' };
+    const nextRooms = { ...(shared.rooms || {}) };
+    nextRooms[upper] = { token, nickname: nickname || '', savedAt };
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ rooms: nextRooms, lastNickname: nickname || shared.lastNickname || '' })
+    );
+  } catch {}
+}
+
+function clearRoomSession(code) {
+  if (!code) return;
+  const upper = code.toUpperCase();
+  try {
+    const tab = readStore(sessionStorage, TAB_SESSION_KEY);
+    if (tab?.roomCode === upper) sessionStorage.removeItem(TAB_SESSION_KEY);
+  } catch {}
+  try {
+    const shared = readStore(localStorage, SESSION_KEY);
+    if (shared?.rooms?.[upper]) {
+      delete shared.rooms[upper];
+      localStorage.setItem(SESSION_KEY, JSON.stringify(shared));
+    }
+  } catch {}
+}
 
 /**
  * Portrait-locked Phone Controller with Apple Magic Trackpad physics!
@@ -30,18 +102,25 @@ function appleAccelGain(speedPxPerMs) {
 export function ControllerScreen({ t, lang }) {
   const params = new URLSearchParams(window.location.search);
   const initialRoom = (params.get('room') || '').toUpperCase();
+  const initialStore = useRef(loadSavedSessions());
+  const initialSavedForRoom = initialRoom ? initialStore.current.rooms[initialRoom] : null;
 
   const [roomCode, setRoomCode] = useState(initialRoom);
-  const [nickname, setNickname] = useState('');
+  const [nickname, setNickname] = useState(
+    () => initialSavedForRoom?.nickname || initialStore.current.lastNickname || ''
+  );
   const [error, setError] = useState('');
   const [joinedPlayer, setJoinedPlayer] = useState(null);
   const [roomState, setRoomState] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [autoReconnecting, setAutoReconnecting] = useState(Boolean(initialSavedForRoom));
   const [p2pActive, setP2pActive] = useState(false);
   const [toast, setToast] = useState('');
   const [crownModalOpen, setCrownModalOpen] = useState(false);
   const [padPressed, setPadPressed] = useState(false);
   const [ripples, setRipples] = useState([]);
+  const [myColorSubmission, setMyColorSubmission] = useState(null);
+  const [myColorDraft, setMyColorDraft] = useState(null);
 
   const socketRef = useRef(null);
   const p2pRef = useRef(null);
@@ -49,6 +128,10 @@ export function ControllerScreen({ t, lang }) {
   p2pActiveRef.current = p2pActive;
   const joinedPlayerRef = useRef(null);
   joinedPlayerRef.current = joinedPlayer;
+  const roomCodeRef = useRef(roomCode);
+  roomCodeRef.current = roomCode;
+  const autoTriedRef = useRef(false);
+  const clockOffsetRef = useRef(0);
   const cursorRef = useRef({ x: 0.5, y: 0.5, vx: 0, vy: 0 });
   const cursorSeqRef = useRef(0);
   const lastSentRef = useRef({ time: 0, x: -1, y: -1, moving: false });
@@ -98,6 +181,66 @@ export function ControllerScreen({ t, lang }) {
     return () => window.removeEventListener('resize', updatePadRect);
   }, []);
 
+  // Unified join / auto-reconnect helper
+  const attemptJoin = ({ code, nick, token = null, isAuto = false }) => {
+    const socket = socketRef.current;
+    const upperCode = String(code || '').trim().toUpperCase();
+    if (!socket || !upperCode) {
+      if (isAuto) setAutoReconnecting(false);
+      return;
+    }
+
+    socket.emit(
+      'player:join',
+      { roomCode: upperCode, nickname: nick, playerToken: token || undefined },
+      (res) => {
+        if (!res?.ok) {
+          if (isAuto) {
+            clearRoomSession(upperCode);
+            setAutoReconnecting(false);
+            return;
+          }
+          audioEngine.playSfx('error');
+          audioEngine.vibrate([30, 30, 30]);
+          if (res?.reason === 'room_not_found') setError(t('roomNotFound'));
+          else if (res?.reason === 'room_full') setError(t('roomFull'));
+          else if (res?.reason === 'english_only') setError(t('nicknameErrorEnglish'));
+          else setError(t('roomNotFound'));
+          return;
+        }
+
+        if (res.state?.serverNow) {
+          clockOffsetRef.current = res.state.serverNow - Date.now();
+        }
+        const playerObj = {
+          ...res.player,
+          token: res.player.token || token,
+        };
+        saveRoomSession(upperCode, playerObj.token, playerObj.nickname);
+
+        cursorRef.current.x = playerObj.x;
+        cursorRef.current.y = playerObj.y;
+        setJoinedPlayer(playerObj);
+        joinedPlayerRef.current = playerObj;
+        setRoomState(res.state);
+        setMyColorSubmission(res.mySubmission || null);
+        setMyColorDraft(res.myDraft || null);
+        setAutoReconnecting(false);
+        setError('');
+        p2pRef.current?.requestHandshake();
+
+        if (res.reconnected) {
+          audioEngine.playSfx('click');
+          audioEngine.vibrate([12, 20]);
+          showToast(t('reconnectedToast', { name: playerObj.nickname }));
+        } else {
+          audioEngine.playSfx('playerJoin', playerObj.number);
+          audioEngine.vibrate([18, 25, 32]);
+        }
+      }
+    );
+  };
+
   // Connect Socket.IO (WebSocket-first for ultra-low latency!) + Direct Wi-Fi WebRTC P2P!
   useEffect(() => {
     const socket = io({ transports: ['websocket', 'polling'], upgrade: true });
@@ -111,18 +254,44 @@ export function ControllerScreen({ t, lang }) {
 
     socket.on('connect', () => {
       setConnected(true);
-      if (joinedPlayerRef.current) {
-        p2pRef.current?.requestHandshake();
+      const curPlayer = joinedPlayerRef.current;
+      if (curPlayer && curPlayer.token) {
+        // Re-bind socket.id on server right after phone unlock / network drop!
+        attemptJoin({
+          code: roomCodeRef.current,
+          nick: curPlayer.nickname,
+          token: curPlayer.token,
+          isAuto: true,
+        });
+      } else if (initialRoom && !autoTriedRef.current) {
+        const saved = loadSavedSessions().rooms[initialRoom];
+        if (saved?.token) {
+          autoTriedRef.current = true;
+          attemptJoin({
+            code: initialRoom,
+            nick: saved.nickname || '',
+            token: saved.token,
+            isAuto: true,
+          });
+        } else {
+          setAutoReconnecting(false);
+        }
       }
     });
-    socket.on('disconnect', () => setConnected(false));
+    socket.on('disconnect', () => {
+      setConnected(false);
+      setP2pActive(false);
+    });
 
     socket.on('room:state', (state) => {
+      if (state?.serverNow) {
+        clockOffsetRef.current = state.serverNow - Date.now();
+      }
       setRoomState(state);
       setJoinedPlayer((prev) => {
         if (!prev) return prev;
         const fresh = state.players.find((p) => p.id === prev.id);
-        return fresh ? { ...prev, ...fresh } : prev;
+        return fresh ? { ...prev, ...fresh, token: prev.token } : prev;
       });
     });
 
@@ -152,7 +321,22 @@ export function ControllerScreen({ t, lang }) {
       showToast(t('startedToast'));
     });
 
+    const handleResume = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!socket.connected) {
+        socket.connect();
+      } else if (joinedPlayerRef.current) {
+        p2pRef.current?.requestHandshake();
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('pageshow', handleResume);
+    window.addEventListener('online', handleResume);
+
     return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('pageshow', handleResume);
+      window.removeEventListener('online', handleResume);
       p2p.destroy();
       p2pRef.current = null;
       socket.disconnect();
@@ -431,29 +615,7 @@ export function ControllerScreen({ t, lang }) {
     }
 
     setError('');
-    const socket = socketRef.current;
-    if (!socket) return;
-
-    socket.emit('player:join', { roomCode: roomCode.trim().toUpperCase(), nickname: clean }, (res) => {
-      if (!res?.ok) {
-        audioEngine.playSfx('error');
-        audioEngine.vibrate([30, 30, 30]);
-        if (res?.reason === 'room_not_found') setError(t('roomNotFound'));
-        else if (res?.reason === 'room_full') setError(t('roomFull'));
-        else if (res?.reason === 'english_only') setError(t('nicknameErrorEnglish'));
-        else setError(t('roomNotFound'));
-        return;
-      }
-
-      cursorRef.current.x = res.player.x;
-      cursorRef.current.y = res.player.y;
-      setJoinedPlayer(res.player);
-      joinedPlayerRef.current = res.player;
-      setRoomState(res.state);
-      p2pRef.current?.requestHandshake();
-      audioEngine.playSfx('playerJoin', res.player.number);
-      audioEngine.vibrate([18, 25, 32]);
-    });
+    attemptJoin({ code: roomCode.trim().toUpperCase(), nick: clean, token: null, isAuto: false });
   };
 
   const handleTransferCrown = (targetPlayerId) => {
@@ -461,16 +623,30 @@ export function ControllerScreen({ t, lang }) {
   };
 
   const handleStartFromPhone = () => {
-    audioEngine.playSfx('startPress');
-    audioEngine.vibrate([20, 30, 50]);
-    socketRef.current?.emit('game:start');
+    audioEngine.unlock();
+    socketRef.current?.emit('game:start', {}, (res) => {
+      if (res && !res.ok) {
+        audioEngine.playSfx('error');
+        audioEngine.vibrate([30, 35, 30]);
+        if (res.reason === 'need_colors') {
+          showToast(t('needAllColors', { count: res.missingNames?.length || 1 }));
+        } else {
+          showToast(t('needMorePlayers'));
+        }
+        return;
+      }
+      audioEngine.vibrate([20, 30, 50]);
+    });
   };
 
   const isCrown = joinedPlayer && roomState?.crownPlayerId === joinedPlayer.id;
   const color = joinedPlayer ? getPlayerColor(joinedPlayer.colorIndex) : null;
   const players = roomState?.players || [];
   const crownPlayer = players.find((p) => p.id === roomState?.crownPlayerId);
-  const canStart = players.length >= 2;
+  const uncoloredPlayers = players.filter((p) => p.colorIndex === null || p.colorIndex === undefined);
+  const allColored = players.length > 0 && uncoloredPlayers.length === 0;
+  const canStart = players.length >= 2 && allColored;
+  const activeScreen = roomState?.screen || 'lobby';
 
   return (
     <>
@@ -481,6 +657,18 @@ export function ControllerScreen({ t, lang }) {
 
         {!joinedPlayer ? (
           <div className="ctrl-join">
+            {autoReconnecting ? (
+              <div className="ctrl-join-card" id="ctrl-auto-reconnecting">
+                <MascotFace
+                  ringColor="#0F172A"
+                  eyeColor="#0F172A"
+                  className="ctrl-join-mascot"
+                />
+                <div className="ctrl-join-title">{t('autoReconnectingTitle')}</div>
+                <div className="ctrl-join-room">{roomCode || '----'}</div>
+                <p className="ctrl-hint">{t('autoReconnectingSub')}</p>
+              </div>
+            ) : (
             <form className="ctrl-join-card" onSubmit={handleJoin}>
               <MascotFace
                 ringColor="#0F172A"
@@ -535,6 +723,7 @@ export function ControllerScreen({ t, lang }) {
                 {connected ? t('joinBtn') : t('reconnecting')}
               </button>
             </form>
+            )}
           </div>
         ) : (
           <div className="ctrl-active">
@@ -594,99 +783,146 @@ export function ControllerScreen({ t, lang }) {
               )}
             </div>
 
-            {/* Subtle full-width status strip */}
-            <div className="ctrl-banner">
-              {!color
-                ? t('pickColorPrompt')
-                : isCrown
-                ? canStart
-                  ? t('readyToStart')
-                  : t('needMorePlayers')
-                : t('waitingLeader', { name: crownPlayer?.nickname || 'Leader' })}
-            </div>
-
-            {/* Sleek Anodized Space Black Magic Trackpad surface */}
-            <div
-              ref={padRef}
-              id="mac-trackpad"
-              className={`mac-trackpad ${padPressed ? 'mac-trackpad--pressed' : ''}`}
-              onPointerDown={onPadPointerDown}
-              onPointerMove={onPadPointerMove}
-              onPointerUp={onPadPointerUp}
-              onPointerCancel={onPadPointerUp}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              {color && (
-                <div
-                  className="mac-trackpad-accent-bar"
-                  style={{ background: color.hex }}
-                  aria-hidden="true"
-                />
-              )}
-              <div className="mac-trackpad-subtle-grid" />
-
-              <div className="mac-trackpad-watermark">
-                <MascotFace
-                  ringColor="#FFFFFF"
-                  eyeColor="#FFFFFF"
-                  className="mac-trackpad-watermark-face"
-                />
-                <div className="mac-trackpad-hint">{t('trackpadHint')}</div>
-              </div>
-
-              <div
-                ref={fingerDotRef}
-                className="pad-finger-dot"
-                style={{
-                  top: 0,
-                  left: 0,
-                  opacity: 0,
-                  borderColor: color ? color.hex : '#F3F5F9',
-                  willChange: 'transform, opacity',
-                }}
+            {activeScreen === 'game:color' ? (
+              <ColorGameController
+                socket={socketRef.current}
+                roomState={roomState}
+                joinedPlayer={joinedPlayer}
+                isCrown={isCrown}
+                initialSubmission={myColorSubmission}
+                initialDraft={myColorDraft}
+                clockOffsetMs={clockOffsetRef.current}
+                t={t}
+                lang={lang}
               />
-
-              {ripples.map((r) => (
+            ) : (
+              <>
+                {/* Subtle full-width status strip */}
                 <div
-                  key={r.id}
-                  className="pad-ripple"
-                  style={{
-                    left: r.x,
-                    top: r.y,
-                    borderColor: color ? color.hex : '#F3F5F9',
-                  }}
-                />
-              ))}
-            </div>
-
-            {/* Bottom tactile Click bar + Leader Start button */}
-            <div className="ctrl-bottom-bar">
-              <button
-                type="button"
-                id="ctrl-click-btn"
-                className={`ctrl-click-pad ${color ? 'ctrl-click-pad--colored' : ''}`}
-                style={
-                  color
-                    ? { background: color.hex, color: color.text, borderColor: color.hex }
-                    : undefined
-                }
-                onClick={() => fireClick()}
-              >
-                {t('clickBtn')}
-              </button>
-
-              {isCrown && (
-                <button
-                  type="button"
-                  id="ctrl-start-btn"
-                  className="ctrl-start-btn"
-                  disabled={!canStart}
-                  onClick={handleStartFromPhone}
+                  className={`ctrl-banner ${
+                    activeScreen === 'lobby' && (!color || (isCrown && players.length >= 2 && !allColored))
+                      ? 'ctrl-banner--warn'
+                      : activeScreen === 'lobby' && isCrown && canStart
+                      ? 'ctrl-banner--ok'
+                      : ''
+                  }`}
                 >
-                  {t('startGame')}
-                </button>
-              )}
-            </div>
+                  {activeScreen === 'hub'
+                    ? isCrown
+                      ? t('hubBannerLeader')
+                      : t('hubBannerPlayer', { name: crownPlayer?.nickname || 'Leader' })
+                    : !color
+                    ? t('pickColorPrompt')
+                    : isCrown
+                    ? players.length < 2
+                      ? t('needMorePlayers')
+                      : !allColored
+                      ? t('needAllColors', { count: uncoloredPlayers.length })
+                      : t('readyToStart')
+                    : !allColored
+                    ? t('needAllColors', { count: uncoloredPlayers.length })
+                    : t('waitingLeader', { name: crownPlayer?.nickname || 'Leader' })}
+                </div>
+
+                {/* Sleek Anodized Space Black Magic Trackpad surface */}
+                <div
+                  ref={padRef}
+                  id="mac-trackpad"
+                  className={`mac-trackpad ${padPressed ? 'mac-trackpad--pressed' : ''}`}
+                  onPointerDown={onPadPointerDown}
+                  onPointerMove={onPadPointerMove}
+                  onPointerUp={onPadPointerUp}
+                  onPointerCancel={onPadPointerUp}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  {color && (
+                    <div
+                      className="mac-trackpad-accent-bar"
+                      style={{ background: color.hex }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div className="mac-trackpad-subtle-grid" />
+
+                  <div className="mac-trackpad-watermark">
+                    <MascotFace
+                      ringColor="#FFFFFF"
+                      eyeColor="#FFFFFF"
+                      className="mac-trackpad-watermark-face"
+                    />
+                    <div className="mac-trackpad-hint">{t('trackpadHint')}</div>
+                  </div>
+
+                  <div
+                    ref={fingerDotRef}
+                    className="pad-finger-dot"
+                    style={{
+                      top: 0,
+                      left: 0,
+                      opacity: 0,
+                      borderColor: color ? color.hex : '#F3F5F9',
+                      willChange: 'transform, opacity',
+                    }}
+                  />
+
+                  {ripples.map((r) => (
+                    <div
+                      key={r.id}
+                      className="pad-ripple"
+                      style={{
+                        left: r.x,
+                        top: r.y,
+                        borderColor: color ? color.hex : '#F3F5F9',
+                      }}
+                    />
+                  ))}
+                </div>
+
+                {/* Bottom tactile Click bar + Leader Start / Lobby button */}
+                <div className="ctrl-bottom-bar">
+                  <button
+                    type="button"
+                    id="ctrl-click-btn"
+                    className={`ctrl-click-pad ${color ? 'ctrl-click-pad--colored' : ''}`}
+                    style={
+                      color
+                        ? { background: color.hex, color: color.text, borderColor: color.hex }
+                        : undefined
+                    }
+                    onClick={() => fireClick()}
+                  >
+                    {t('clickBtn')}
+                  </button>
+
+                  {isCrown && activeScreen === 'lobby' && (
+                    <button
+                      type="button"
+                      id="ctrl-start-btn"
+                      className="ctrl-start-btn"
+                      disabled={!canStart}
+                      onClick={handleStartFromPhone}
+                    >
+                      {t('startGame')}
+                    </button>
+                  )}
+
+                  {isCrown && activeScreen === 'hub' && (
+                    <button
+                      type="button"
+                      id="ctrl-hub-back-btn"
+                      className="ctrl-click-pad"
+                      style={{ flex: 0.72 }}
+                      onClick={() => {
+                        audioEngine.playSfx('click');
+                        socketRef.current?.emit('game:back-to-lobby');
+                      }}
+                    >
+                      ← {t('hubBackLobby')}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
 

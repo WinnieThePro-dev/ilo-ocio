@@ -38,7 +38,9 @@ export function LobbyScreen({
   const players = roomState?.players || [];
   playersRef.current = players;
   const crownId = roomState?.crownPlayerId;
-  const canStart = players.length >= 2;
+  const uncoloredPlayers = players.filter((p) => p.colorIndex === null || p.colorIndex === undefined);
+  const allColored = players.length > 0 && uncoloredPlayers.length === 0;
+  const canStart = players.length >= 2 && allColored;
 
   // Build real scannable join URL using detected LAN IP if running on localhost!
   useEffect(() => {
@@ -249,10 +251,14 @@ export function LobbyScreen({
       }
     }
 
-    if (playerId === crownId && canStart && startBtnRef.current) {
+    if (playerId === crownId && startBtnRef.current) {
       const r = startBtnRef.current.getBoundingClientRect();
       if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-        onStartGame();
+        if (canStart) {
+          onStartGame();
+        } else {
+          onStartGame(); // server rejects with exact reason and Host shows toast + error SFX
+        }
       }
     }
   }, [lastClickEvent]);
@@ -315,7 +321,6 @@ export function LobbyScreen({
         } else if (tvFocus === 'testPhone') {
           handleOpenTestPhone();
         } else if (tvFocus === 'start' && canStart) {
-          audioEngine.playSfx('gameStartFanfare');
           onStartGame();
         }
       }
@@ -451,8 +456,13 @@ export function LobbyScreen({
             players.map((p) => {
               const c = getPlayerColor(p.colorIndex);
               const isCrown = p.id === crownId;
+              const needsColor = p.colorIndex === null || p.colorIndex === undefined;
+              const isOffline = p.connected === false;
               return (
-                <div key={p.id} className="player-chip">
+                <div
+                  key={p.id}
+                  className={`player-chip ${needsColor ? 'player-chip--needs-color' : ''} ${isOffline ? 'player-chip--reconnecting' : ''}`}
+                >
                   <span
                     className="player-chip-num"
                     style={{
@@ -463,6 +473,14 @@ export function LobbyScreen({
                     {p.number}
                   </span>
                   <span>{p.nickname}</span>
+                  {isOffline && (
+                    <span className="player-chip-status player-chip-status--offline">
+                      {t('reconnectingSeat')}
+                    </span>
+                  )}
+                  {!isOffline && needsColor && (
+                    <span className="player-chip-status">{t('pickColorBadge')}</span>
+                  )}
                   {isCrown && <CrownIcon style={{ width: 22, height: 17 }} />}
                 </div>
               );
@@ -471,8 +489,12 @@ export function LobbyScreen({
         </div>
 
         <div className="lobby-start-wrap">
-          <span className="lobby-start-hint">
-            {canStart ? t('readyToStart') : t('needMorePlayers')}
+          <span className={`lobby-start-hint ${players.length >= 2 && !allColored ? 'lobby-start-hint--warn' : ''}`}>
+            {players.length < 2
+              ? t('needMorePlayers')
+              : !allColored
+              ? t('needAllColors', { count: uncoloredPlayers.length })
+              : t('readyToStart')}
           </span>
           <button
             ref={startBtnRef}
@@ -482,7 +504,6 @@ export function LobbyScreen({
             disabled={!canStart}
             onMouseEnter={() => canStart && setTvFocus('start')}
             onClick={() => {
-              audioEngine.playSfx('gameStartFanfare');
               onStartGame();
             }}
           >
@@ -494,16 +515,20 @@ export function LobbyScreen({
       {/* Live zero-lag GPU-composited Player Cursors! */}
       <div className="cursors-layer" aria-hidden="true">
         {players.map((p) => (
-          <PlayerCursor
+          <div
             key={p.id}
-            ref={(el) => {
-              if (el) cursorElsRef.current[p.id] = el;
-              else delete cursorElsRef.current[p.id];
-            }}
-            player={p}
-            isCrown={p.id === crownId}
-            tappedAt={tappedMap[p.id]}
-          />
+            style={{ opacity: p.connected === false ? 0.35 : 1, transition: 'opacity 0.25s ease' }}
+          >
+            <PlayerCursor
+              ref={(el) => {
+                if (el) cursorElsRef.current[p.id] = el;
+                else delete cursorElsRef.current[p.id];
+              }}
+              player={p}
+              isCrown={p.id === crownId}
+              tappedAt={tappedMap[p.id]}
+            />
+          </div>
         ))}
       </div>
     </div>

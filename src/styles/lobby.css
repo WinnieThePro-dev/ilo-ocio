@@ -387,6 +387,43 @@
   animation: btnSpringIn 0.35s var(--ease-spring) forwards;
 }
 
+.player-chip--needs-color {
+  border-style: dashed;
+  border-color: var(--hero-orange);
+  background: #FFF6EA;
+  animation: chipNeedColorPulse 1.5s ease-in-out infinite;
+}
+
+.player-chip--reconnecting {
+  opacity: 0.56;
+  border-style: dashed;
+  border-color: #64748B;
+  background: #F1F5F9;
+}
+
+.player-chip-status {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: #FFE5C6;
+  color: #9A3412;
+  border: 1.5px solid var(--hero-orange);
+}
+
+.player-chip-status--offline {
+  background: #E2E8F0;
+  color: #475569;
+  border-color: #94A3B8;
+}
+
+@keyframes chipNeedColorPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 131, 31, 0.35); }
+  50%      { box-shadow: 0 0 0 5px rgba(245, 131, 31, 0); }
+}
+
 .player-chip-num {
   width: 28px;
   height: 28px;
@@ -414,6 +451,12 @@
   padding: 6px 14px;
   border-radius: var(--r-pill);
   border: 2px solid rgba(0, 0, 0, 0.18);
+}
+
+.lobby-start-hint--warn {
+  background: #FFF3E0;
+  color: #9A3412;
+  border-color: var(--hero-orange);
 }
 
 .lobby-start-btn {

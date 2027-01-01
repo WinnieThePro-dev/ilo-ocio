@@ -118,7 +118,8 @@ export class HostP2PManager {
 
   syncPlayers(players = []) {
     if (this.destroyed || typeof RTCPeerConnection === 'undefined' || !this.socket) return;
-    const activeIds = new Set(players.map((p) => p.id));
+    const connectedPlayers = players.filter((p) => p.connected !== false);
+    const activeIds = new Set(connectedPlayers.map((p) => p.id));
 
     for (const [id, entry] of this.peers.entries()) {
       if (!activeIds.has(id)) {
@@ -126,7 +127,7 @@ export class HostP2PManager {
       }
     }
 
-    for (const p of players) {
+    for (const p of connectedPlayers) {
       if (!this.peers.has(p.id)) {
         this._createPeer(p.id, 0);
       }
@@ -136,7 +137,6 @@ export class HostP2PManager {
   _handlePlayerReady({ playerId } = {}) {
     if (this.destroyed || typeof RTCPeerConnection === 'undefined' || !playerId) return;
     const existing = this.peers.get(playerId);
-    if (existing && existing.open) return;
     if (existing) {
       this._closePeer(playerId, existing);
     }
@@ -373,9 +373,8 @@ export class PlayerP2PClient {
 
   requestHandshake() {
     if (this.destroyed || !this.socket || !this.socket.connected) return;
-    if (!this.open) {
-      this._resetPeer();
-    }
+    if (this.open) return;
+    this._resetPeer();
     this.socket.emit('rtc:ready');
   }
 

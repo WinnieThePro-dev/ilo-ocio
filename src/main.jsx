@@ -8,6 +8,8 @@ import './styles/home.css';
 import './styles/loading.css';
 import './styles/lobby.css';
 import './styles/controller.css';
+import './styles/hub.css';
+import './styles/colorGame.css';
 
 import { audioEngine, loadPrefs } from './audio/audioEngine.js';
 import { createTranslator } from './i18n.js';
@@ -16,14 +18,15 @@ import { AnimatedBackground } from './components/AnimatedBackground.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { HomeScreen } from './screens/HomeScreen.jsx';
 import { LobbyScreen } from './screens/LobbyScreen.jsx';
-import { ReadyScreen } from './screens/ReadyScreen.jsx';
+import { GameHubScreen } from './screens/GameHubScreen.jsx';
+import { ColorGameHost } from './games/color/ColorGameHost.jsx';
 import { ControllerScreen } from './screens/ControllerScreen.jsx';
 import { HostP2PManager } from './net/p2pCursor.js';
 
 function HostApp() {
   const [prefs, setPrefs] = useState(() => loadPrefs());
   const [entered, setEntered] = useState(false);
-  const [screen, setScreen] = useState('home'); // home | lobby | ready
+  const [screen, setScreen] = useState('home'); // home | lobby | hub | game:color
   const [loading, setLoading] = useState(false);
   const [loadingDuration, setLoadingDuration] = useState(2600);
   const [nextScreen, setNextScreen] = useState(null);
@@ -32,6 +35,7 @@ function HostApp() {
   const cursorTargetsRef = useRef({});
   const lastCursorSeqRef = useRef({});
   const lastClickTimeRef = useRef({});
+  const clockOffsetRef = useRef(0);
   const [tappedMap, setTappedMap] = useState({});
   const [lastClickEvent, setLastClickEvent] = useState(null);
   const [toast, setToast] = useState('');
@@ -115,6 +119,9 @@ function HostApp() {
     socket.on('connect', () => {
       socket.emit('host:create-room', {}, (res) => {
         if (res?.ok) {
+          if (res.state?.serverNow) {
+            clockOffsetRef.current = res.state.serverNow - Date.now();
+          }
           setRoomState(res.state);
           p2p.syncPlayers(res.state.players || []);
         }
@@ -122,11 +129,14 @@ function HostApp() {
     });
 
     socket.on('room:state', (state) => {
+      if (state?.serverNow) {
+        clockOffsetRef.current = state.serverNow - Date.now();
+      }
       setRoomState(state);
       p2p.syncPlayers(state.players || []);
-      if (state.screen === 'ready') {
-        setScreen('ready');
-      } else if (state.screen === 'lobby' && screenRef.current === 'ready') {
+      if (state.screen === 'hub' || state.screen === 'game:color') {
+        setScreen(state.screen);
+      } else if (state.screen === 'lobby' && screenRef.current !== 'home') {
         setScreen('lobby');
       }
     });
@@ -137,6 +147,15 @@ function HostApp() {
         langRef.current === 'ko'
           ? `${player.nickname} (P${player.number}) 입장!`
           : `${player.nickname} (P${player.number}) joined!`
+      );
+    });
+
+    socket.on('player:reconnected', ({ nickname }) => {
+      audioEngine.playSfx('click');
+      showToast(
+        langRef.current === 'ko'
+          ? `${nickname}님이 다시 연결됐어요!`
+          : `${nickname} reconnected!`
       );
     });
 
@@ -157,7 +176,7 @@ function HostApp() {
 
     socket.on('game:started', () => {
       audioEngine.playSfx('gameStartFanfare');
-      setScreen('ready');
+      setScreen('hub');
     });
 
     return () => {
@@ -198,6 +217,28 @@ function HostApp() {
     socketRef.current?.emit('host:assign-color', { playerId, colorIndex });
   };
 
+  const handleStartGame = () => {
+    socketRef.current?.emit('game:start', {}, (res) => {
+      if (res && !res.ok) {
+        audioEngine.playSfx('error');
+        if (res.reason === 'need_colors') {
+          const count = res.missingNames?.length || 1;
+          showToast(
+            langRef.current === 'ko'
+              ? `모두 색상을 먼저 골라주세요! (${count}명 남음)`
+              : `Everyone must pick a colour first! (${count} left)`
+          );
+        } else {
+          showToast(
+            langRef.current === 'ko'
+              ? '최소 2명이 모여야 시작할 수 있어요!'
+              : 'Need at least 2 players to start!'
+          );
+        }
+      }
+    });
+  };
+
   return (
     <div className="app-stage">
       <AnimatedBackground calm={screen !== 'home'} />
@@ -224,20 +265,37 @@ function HostApp() {
           lang={prefs.lang}
           t={t}
           onBack={() => navigateWithLoading('home', 1900)}
-          onStartGame={() => socketRef.current?.emit('game:start')}
+          onStartGame={handleStartGame}
           onAssignColorFromHost={handleAssignColorFromHost}
         />
       )}
 
-      {screen === 'ready' && (
-        <ReadyScreen
+      {screen === 'hub' && (
+        <GameHubScreen
           roomState={roomState}
+          cursorTargetsRef={cursorTargetsRef}
+          tappedMap={tappedMap}
+          lastClickEvent={lastClickEvent}
+          lang={prefs.lang}
           t={t}
-          onBackToLobby={() => {
-            socketRef.current?.emit('game:back-to-lobby');
-            setScreen('lobby');
-          }}
-          onBackHome={() => navigateWithLoading('home', 1900)}
+          onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+          onToggleRandom={() => socketRef.current?.emit('hub:toggle-random')}
+          onSelectCategory={(category) => socketRef.current?.emit('hub:select-category', { category })}
+          onLaunchGame={(gameId) => socketRef.current?.emit('hub:launch-game', { gameId })}
+        />
+      )}
+
+      {screen === 'game:color' && (
+        <ColorGameHost
+          roomState={roomState}
+          clockOffsetMs={clockOffsetRef.current}
+          t={t}
+          lang={prefs.lang}
+          onInstructionNav={(action) => socketRef.current?.emit('color:instruction-nav', { action })}
+          onNextRound={() => socketRef.current?.emit('color:next-round')}
+          onPlayAgain={() => socketRef.current?.emit('color:play-again')}
+          onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
+          onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
         />
       )}
 

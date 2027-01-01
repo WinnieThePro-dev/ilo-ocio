@@ -1,0 +1,510 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { GAME_CATEGORIES, PRECISION_GAMES } from '../games/catalog.js';
+import { getPlayerColor } from '../data/colors.js';
+import { CrownIcon, MascotFace } from '../components/MascotFace.jsx';
+import { PlayerCursor, buildTeardropPath } from '../components/PlayerCursor.jsx';
+import { audioEngine } from '../audio/audioEngine.js';
+
+function smoothstep(v) {
+  const x = Math.max(0, Math.min(1, v));
+  return x * x * (3 - 2 * x);
+}
+
+export function GameHubScreen({
+  roomState,
+  cursorTargetsRef,
+  tappedMap,
+  lastClickEvent,
+  lang,
+  t,
+  onBackToLobby,
+  onToggleRandom,
+  onSelectCategory,
+  onLaunchGame,
+}) {
+  const [tvFocus, setTvFocus] = useState('game-color'); // back | randomToggle | playRandom | cat-<id> | game-color
+  const iconRef = useRef(null);
+  const backBtnRef = useRef(null);
+  const randomBtnRef = useRef(null);
+  const playRandomBtnRef = useRef(null);
+  const catBtnRefs = useRef({});
+  const gameBtnRefs = useRef({});
+  const cursorElsRef = useRef({});
+  const domCacheRef = useRef({});
+  const smoothedRef = useRef({});
+  const playersRef = useRef([]);
+
+  const players = roomState?.players || [];
+  playersRef.current = players;
+  const crownId = roomState?.crownPlayerId;
+  const crownPlayer = players.find((p) => p.id === crownId);
+  const allRandomMode = Boolean(roomState?.allRandomMode);
+  const selectedCategory = roomState?.selectedCategory || 'precision';
+  const activeCatObj = GAME_CATEGORIES.find((c) => c.id === selectedCategory) || GAME_CATEGORIES[0];
+
+  // Zero-lag RAF loop for top-left beat icon + GPU-composited player cursors
+  useEffect(() => {
+    let rafId = null;
+    let lastTick = performance.now();
+
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000));
+      lastTick = now;
+
+      if (iconRef.current) {
+        const { pulse, direction } = audioEngine.sampleBeat(dt);
+        const sc = 1 + 0.16 * pulse;
+        const dy = -5 * pulse;
+        const rot = direction * 7 * pulse;
+        iconRef.current.style.transform = `translateY(${dy.toFixed(2)}px) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+      }
+
+      const morphInAlpha = 1 - Math.exp(-20 * dt);
+      const morphOutAlpha = 1 - Math.exp(-11 * dt);
+      const rotAlpha = 1 - Math.exp(-22 * dt);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const list = playersRef.current;
+      const targets = cursorTargetsRef.current;
+
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const el = cursorElsRef.current[p.id];
+        if (!el) continue;
+
+        let dom = domCacheRef.current[p.id];
+        if (!dom || dom.root !== el) {
+          dom = {
+            root: el,
+            outerPath: el.querySelector('.cursor-outer-path'),
+            whitePath: el.querySelector('.cursor-white-path'),
+            rotator: el.querySelector('.cursor-morph-rotator'),
+            eyes: el.querySelector('.cursor-tip-eyes'),
+          };
+          domCacheRef.current[p.id] = dom;
+        }
+
+        const target = targets[p.id] || {
+          x: p.x ?? 0.5,
+          y: p.y ?? 0.5,
+          vx: 0,
+          vy: 0,
+          moving: false,
+          transport: 'net',
+          updatedAt: 0,
+        };
+        let cur = smoothedRef.current[p.id];
+        if (!cur) {
+          cur = { x: target.x, y: target.y, morph: 0, angle: 0, stopUntil: 0, lastE: -1 };
+          smoothedRef.current[p.id] = cur;
+        }
+
+        const isP2P = target.transport === 'p2p';
+        const posAlpha = 1 - Math.exp((isP2P ? -95 : -54) * dt);
+        const leadFrames = !isP2P && target.moving ? Math.min(1.0, Math.max(0, (now - (target.updatedAt || now)) / 16.67)) : 0;
+        const targetX = Math.max(0.02, Math.min(0.98, target.x + (target.vx || 0) * leadFrames * 0.45));
+        const targetY = Math.max(0.03, Math.min(0.97, target.y + (target.vy || 0) * leadFrames * 0.45));
+
+        const dx = targetX - cur.x;
+        const dy = targetY - cur.y;
+        cur.x += dx * posAlpha;
+        cur.y += dy * posAlpha;
+        el.style.transform = `translate3d(${cur.x * vw}px, ${cur.y * vh}px, 0)`;
+
+        const vmag = Math.hypot(target.vx || 0, target.vy || 0);
+        const stepDist = Math.hypot(dx, dy);
+        const isMovingNow =
+          (Boolean(target.moving) && now - (target.updatedAt || 0) < 150) ||
+          vmag > 0.004 ||
+          stepDist > 0.002;
+
+        if (isMovingNow) {
+          cur.stopUntil = now + 120;
+          cur.morph += (1 - cur.morph) * morphInAlpha;
+          const moveX = Math.abs(target.vx || 0) > 0.0005 ? target.vx : dx;
+          const moveY = Math.abs(target.vy || 0) > 0.0005 ? target.vy : dy;
+          if (Math.hypot(moveX, moveY) > 0.0007) {
+            const desired = (Math.atan2(moveY, moveX) * 180) / Math.PI + 90;
+            const diff = ((desired - cur.angle + 540) % 360) - 180;
+            cur.angle += diff * rotAlpha;
+          }
+        } else if (now > cur.stopUntil) {
+          cur.morph += (0 - cur.morph) * morphOutAlpha;
+        }
+
+        const e = smoothstep(Math.max(0, Math.min(1, cur.morph)));
+        if (Math.abs(e - cur.lastE) > 0.003) {
+          cur.lastE = e;
+          if (dom.outerPath) dom.outerPath.setAttribute('d', buildTeardropPath(55, 44, e));
+          if (dom.whitePath) dom.whitePath.setAttribute('d', buildTeardropPath(41, 38, e));
+          if (dom.eyes) {
+            const eyeScale = Math.max(0, Math.min(1, (e - 0.18) / 0.82));
+            dom.eyes.style.transform = `translateY(${(14 * (1 - eyeScale)).toFixed(2)}px) scale(${eyeScale.toFixed(3)})`;
+          }
+        }
+        if (dom.rotator) {
+          dom.rotator.style.transform = `rotate(${cur.angle.toFixed(1)}deg)`;
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  // Crown-only phone cursor click hit-testing!
+  useEffect(() => {
+    if (!lastClickEvent) return;
+    const { playerId, x, y } = lastClickEvent;
+    if (playerId !== crownId) {
+      audioEngine.playSfx('hover');
+      return;
+    }
+    const cx = x * window.innerWidth;
+    const cy = y * window.innerHeight;
+    const hit = (el) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 4 && cy <= r.bottom + 4;
+    };
+
+    if (hit(backBtnRef.current)) {
+      audioEngine.playSfx('click');
+      onBackToLobby();
+      return;
+    }
+    if (hit(randomBtnRef.current)) {
+      audioEngine.playSfx('toggle', !allRandomMode);
+      onToggleRandom();
+      return;
+    }
+    if (allRandomMode && hit(playRandomBtnRef.current)) {
+      audioEngine.playSfx('randomSpin');
+      onLaunchGame('random');
+      return;
+    }
+    for (const cat of GAME_CATEGORIES) {
+      if (hit(catBtnRefs.current[cat.id])) {
+        audioEngine.playSfx('click');
+        onSelectCategory(cat.id);
+        return;
+      }
+    }
+    if (selectedCategory === 'precision' && hit(gameBtnRefs.current.color)) {
+      audioEngine.playSfx('startPress');
+      onLaunchGame('color');
+    }
+  }, [lastClickEvent]);
+
+  // TV Remote / Arrow-key navigation
+  useEffect(() => {
+    const onKey = (e) => {
+      const k = e.key;
+      const move = (next) => {
+        if (next !== tvFocus) {
+          setTvFocus(next);
+          audioEngine.playSfx('hover');
+        }
+      };
+
+      const catIdx = GAME_CATEGORIES.findIndex((c) => `cat-${c.id}` === tvFocus);
+
+      if (k === 'Escape' || k === 'Backspace') {
+        e.preventDefault();
+        audioEngine.playSfx('click');
+        onBackToLobby();
+      } else if (k === 'ArrowRight' || k === 'd' || k === 'D') {
+        e.preventDefault();
+        if (tvFocus === 'back') move('randomToggle');
+        else if (tvFocus === 'randomToggle') move(allRandomMode ? 'playRandom' : 'game-color');
+        else if (catIdx !== -1 && selectedCategory === 'precision') move('game-color');
+      } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
+        e.preventDefault();
+        if (tvFocus === 'playRandom') move('randomToggle');
+        else if (tvFocus === 'randomToggle') move('back');
+        else if (tvFocus === 'game-color') move(`cat-${selectedCategory}`);
+      } else if (k === 'ArrowDown' || k === 's' || k === 'S') {
+        e.preventDefault();
+        if (tvFocus === 'back') move(`cat-${selectedCategory}`);
+        else if (tvFocus === 'randomToggle' || tvFocus === 'playRandom') {
+          move(selectedCategory === 'precision' ? 'game-color' : `cat-${selectedCategory}`);
+        } else if (catIdx !== -1 && catIdx < GAME_CATEGORIES.length - 1) {
+          const nextCat = GAME_CATEGORIES[catIdx + 1];
+          move(`cat-${nextCat.id}`);
+          onSelectCategory(nextCat.id);
+        }
+      } else if (k === 'ArrowUp' || k === 'w' || k === 'W') {
+        e.preventDefault();
+        if (catIdx > 0) {
+          const prevCat = GAME_CATEGORIES[catIdx - 1];
+          move(`cat-${prevCat.id}`);
+          onSelectCategory(prevCat.id);
+        } else if (catIdx === 0) {
+          move('back');
+        } else if (tvFocus === 'game-color') {
+          move('randomToggle');
+        }
+      } else if (k === 'Enter' || k === ' ') {
+        e.preventDefault();
+        if (tvFocus === 'back') {
+          audioEngine.playSfx('click');
+          onBackToLobby();
+        } else if (tvFocus === 'randomToggle') {
+          audioEngine.playSfx('toggle', !allRandomMode);
+          onToggleRandom();
+        } else if (tvFocus === 'playRandom' && allRandomMode) {
+          audioEngine.playSfx('randomSpin');
+          onLaunchGame('random');
+        } else if (catIdx !== -1) {
+          audioEngine.playSfx('click');
+          onSelectCategory(GAME_CATEGORIES[catIdx].id);
+        } else if (tvFocus === 'game-color') {
+          audioEngine.playSfx('startPress');
+          onLaunchGame('color');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tvFocus, allRandomMode, selectedCategory]);
+
+  return (
+    <div className="hub-screen">
+      {/* Top Bar: Back | Title | All Random Mode Toggle | Squad */}
+      <header className="hub-header">
+        <div className="hub-header-left">
+          <button
+            ref={backBtnRef}
+            type="button"
+            id="hub-back-btn"
+            className={`lobby-back-btn ${tvFocus === 'back' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setTvFocus('back')}
+            onClick={() => {
+              audioEngine.playSfx('click');
+              onBackToLobby();
+            }}
+          >
+            ← {t('hubBackLobby')}
+          </button>
+          <h1 className="hub-title-badge">
+            <span
+              ref={iconRef}
+              style={{ display: 'inline-flex', width: 40, height: 40, transformOrigin: 'center center' }}
+            >
+              <MascotFace ringColor="#000000" eyeColor="#000000" style={{ width: 40, height: 40 }} />
+            </span>
+            {t('hubTitle')}
+          </h1>
+        </div>
+
+        <div className="hub-random-bar">
+          <button
+            ref={randomBtnRef}
+            type="button"
+            id="hub-random-toggle"
+            aria-pressed={allRandomMode}
+            className={`hub-random-toggle ${allRandomMode ? 'hub-random-toggle--on' : ''} ${tvFocus === 'randomToggle' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setTvFocus('randomToggle')}
+            onClick={() => {
+              audioEngine.playSfx('toggle', !allRandomMode);
+              onToggleRandom();
+            }}
+          >
+            <span>{t('allRandomMode')}</span>
+            <span className={`hub-toggle-switch ${allRandomMode ? 'hub-toggle-switch--on' : ''}`}>
+              <span className="hub-toggle-knob" />
+            </span>
+          </button>
+
+          {allRandomMode && (
+            <button
+              ref={playRandomBtnRef}
+              type="button"
+              id="hub-play-random-btn"
+              className={`pill-btn hub-play-random-btn ${tvFocus === 'playRandom' ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setTvFocus('playRandom')}
+              onClick={() => {
+                audioEngine.playSfx('randomSpin');
+                onLaunchGame('random');
+              }}
+            >
+              {t('playRandomBtn')}
+            </button>
+          )}
+        </div>
+
+        <div className="hub-squad-mini">
+          {players.map((p) => {
+            const c = getPlayerColor(p.colorIndex);
+            return (
+              <div
+                key={p.id}
+                className={`hub-mini-chip ${p.connected === false ? 'hub-mini-chip--offline' : ''}`}
+                style={{ background: c ? c.hex : '#FFFFFF', color: c ? c.text : '#000000' }}
+                title={p.nickname}
+              >
+                {p.id === crownId && <CrownIcon className="hub-mini-crown" />}
+                {p.number}
+              </div>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main 2-Column Stage */}
+      <section className="hub-main">
+        {/* Left Game Categories */}
+        <aside className="hub-rail" aria-label={t('gameTypesLabel')}>
+          <div className="hub-rail-label">{t('gameTypesLabel')}</div>
+          {GAME_CATEGORIES.map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                ref={(el) => (catBtnRefs.current[cat.id] = el)}
+                type="button"
+                id={`hub-cat-${cat.id}`}
+                style={{ '--cat-accent': cat.accent }}
+                className={`hub-cat-btn ${active ? 'hub-cat-btn--active' : ''} ${!cat.playable ? 'hub-cat-btn--soon' : ''} ${tvFocus === `cat-${cat.id}` ? 'tv-focused' : ''}`}
+                onMouseEnter={() => setTvFocus(`cat-${cat.id}`)}
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onSelectCategory(cat.id);
+                }}
+              >
+                <div>
+                  <div className="hub-cat-title">{lang === 'ko' ? cat.ko : cat.en}</div>
+                  <div className="hub-cat-sub">{lang === 'ko' ? cat.en : cat.ko}</div>
+                </div>
+                <span className={`hub-cat-pill ${cat.playable ? '' : 'hub-cat-pill--soon'}`}>
+                  {cat.playable ? t('playableCount', { n: 1 }) : t('soonTag')}
+                </span>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* Right Games Stage */}
+        <div className="hub-stage">
+          <div className="hub-stage-head">
+            <h2 className="hub-stage-title">
+              <span>{lang === 'ko' ? activeCatObj.ko : activeCatObj.en}</span>
+              <span className="hub-stage-ko">{lang === 'ko' ? activeCatObj.en : activeCatObj.ko}</span>
+            </h2>
+            {activeCatObj.playable && (
+              <p className="hub-stage-desc">
+                {lang === 'ko' ? activeCatObj.descKo : activeCatObj.descEn}
+              </p>
+            )}
+          </div>
+
+          {selectedCategory === 'precision' ? (
+            <div className="hub-games-grid">
+              {PRECISION_GAMES.map((game) => {
+                if (game.playable) {
+                  return (
+                    <button
+                      key={game.id}
+                      ref={(el) => (gameBtnRefs.current[game.id] = el)}
+                      type="button"
+                      id="hub-game-color"
+                      className={`hub-game-card hub-game-card--playable ${tvFocus === 'game-color' ? 'tv-focused' : ''}`}
+                      onMouseEnter={() => setTvFocus('game-color')}
+                      onClick={() => {
+                        audioEngine.playSfx('startPress');
+                        onLaunchGame(game.id);
+                      }}
+                    >
+                      <div>
+                        <div className="hub-game-spectrum" aria-hidden="true" />
+                        <div className="hub-game-top">
+                          <span className="hub-sense-tag">
+                            {lang === 'ko' ? game.koSense : game.enSense}
+                          </span>
+                          <span className="hub-rounds-tag">
+                            {t('roundsTag', { n: game.rounds })}
+                          </span>
+                        </div>
+                        <div className="hub-game-name">
+                          {lang === 'ko' ? game.koName : game.enName}
+                        </div>
+                        <p className="hub-game-desc">
+                          {lang === 'ko' ? game.koDesc : game.enDesc}
+                        </p>
+                      </div>
+
+                      <div className="hub-game-cta-row">
+                        <span className="hub-game-sub-alt">
+                          {lang === 'ko' ? game.enName : game.koName}
+                        </span>
+                        <span className="hub-play-badge">{t('playGameBtn')} →</span>
+                      </div>
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={game.id}
+                    id={`hub-game-${game.id}`}
+                    className="hub-game-card hub-game-card--locked"
+                    aria-disabled="true"
+                  >
+                    <div className="hub-game-locked-bg">
+                      <span className="hub-sense-tag">
+                        {lang === 'ko' ? game.koSense : game.enSense}
+                      </span>
+                      <div className="hub-game-name">
+                        {lang === 'ko' ? game.koName : game.enName}
+                      </div>
+                      <span className="hub-game-sub-alt">
+                        {lang === 'ko' ? game.enName : game.koName}
+                      </span>
+                    </div>
+                    <div className="hub-coming-soon-center">
+                      <span className="hub-coming-soon-pill">{t('comingSoon')}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="hub-category-soon">
+              <span className="hub-category-soon-badge">{t('comingSoon')}</span>
+              <p className="hub-category-soon-sub">{t('comingSoonCategorySub')}</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <footer className="hub-footer">
+        <div className="hub-leader-hint">
+          <CrownIcon style={{ width: 20, height: 15 }} />
+          <span>{t('leaderPicksHint', { name: crownPlayer?.nickname || 'Leader' })}</span>
+        </div>
+      </footer>
+
+      {/* Live player cursors */}
+      <div className="cursors-layer" aria-hidden="true">
+        {players.map((p) => (
+          <div
+            key={p.id}
+            style={{ opacity: p.connected === false ? 0.35 : 1, transition: 'opacity 0.25s ease' }}
+          >
+            <PlayerCursor
+              ref={(el) => {
+                if (el) cursorElsRef.current[p.id] = el;
+                else delete cursorElsRef.current[p.id];
+              }}
+              player={p}
+              isCrown={p.id === crownId}
+              tappedAt={tappedMap[p.id]}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
