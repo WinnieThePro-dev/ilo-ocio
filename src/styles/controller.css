@@ -1,0 +1,446 @@
+/* --- Phone Controller (strictly portrait-friendly Mac-trackpad UI) --- */
+.ctrl-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #F7F5EE;
+  z-index: 10;
+}
+
+/* Join Screen on Phone */
+.ctrl-join {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  position: relative;
+  z-index: 5;
+}
+
+.ctrl-join-card {
+  width: 100%;
+  max-width: 390px;
+  background: rgba(255, 253, 248, 0.96);
+  border: var(--border-thick);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-card);
+  padding: 28px 22px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: modalPop 0.36s var(--ease-spring) forwards;
+}
+
+.ctrl-join-mascot {
+  width: 78px;
+  height: 78px;
+  margin-bottom: -4px;
+}
+
+.ctrl-join-title {
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ctrl-join-room {
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  background: #000000;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.ctrl-field {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ctrl-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.ctrl-input {
+  width: 100%;
+  height: 56px;
+  padding: 0 18px;
+  border-radius: var(--r-md);
+  border: var(--border-med);
+  background: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.06);
+}
+
+.ctrl-hint {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.ctrl-error {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--danger);
+  text-align: center;
+}
+
+.ctrl-join-btn {
+  width: 100%;
+  height: 60px;
+  background: var(--hero-orange);
+  color: #FFFFFF;
+  font-size: 1.28rem;
+  margin-top: 4px;
+}
+
+/* Active Trackpad Controller */
+.ctrl-active {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  gap: 10px;
+  position: relative;
+  z-index: 5;
+}
+
+/* Compact Player HUD bar */
+.ctrl-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  border: var(--border-med);
+  border-radius: var(--r-pill);
+  box-shadow: 0 4px 0 #000000;
+  padding: 8px 12px 8px 8px;
+}
+
+.ctrl-player-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ctrl-num-badge {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ctrl-hud-crown {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 18px;
+}
+
+.ctrl-name {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctrl-crown-status {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--crown-dark);
+}
+
+.ctrl-give-crown-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: var(--r-pill);
+  border: 2.5px solid #000000;
+  background: var(--crown-gold);
+  color: #000000;
+  box-shadow: 0 3px 0 #000000;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: transform 0.14s var(--ease-spring);
+}
+
+.ctrl-give-crown-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #000000;
+}
+
+/* Status banner (pick color / waiting) */
+.ctrl-banner {
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.85);
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: center;
+  align-self: center;
+}
+
+/* Huge Apple Magic Trackpad Surface! */
+.mac-trackpad {
+  flex: 1;
+  min-height: 220px;
+  position: relative;
+  border-radius: 34px;
+  border: 4px solid #000000;
+  background: linear-gradient(160deg, #FFFFFF 0%, #EFEFF4 55%, #E7E8EF 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -8px 22px rgba(0, 0, 0, 0.06),
+    0 8px 0 #000000;
+  overflow: hidden;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.1s ease, transform 0.1s ease;
+}
+
+.mac-trackpad--pressed {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 4px 14px rgba(0, 0, 0, 0.1),
+    0 4px 0 #000000;
+}
+
+.mac-trackpad-subtle-grid {
+  position: absolute;
+  inset: 18px;
+  border-radius: 22px;
+  border: 2px dashed rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+}
+
+.mac-trackpad-watermark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.34;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 20px;
+}
+
+.mac-trackpad-watermark-face {
+  width: 68px;
+  height: 68px;
+}
+
+.mac-trackpad-hint {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #000000;
+}
+
+/* Tactile ripple under thumb */
+.pad-ripple {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 3.5px solid #000000;
+  transform: translate(-50%, -50%) scale(0.35);
+  pointer-events: none;
+  animation: padRippleAnim 0.4s var(--ease-apple) forwards;
+}
+
+@keyframes padRippleAnim {
+  0%   { opacity: 0.85; transform: translate(-50%, -50%) scale(0.35); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.9); }
+}
+
+.pad-finger-dot {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #000000;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
+  transition: opacity 0.12s ease;
+}
+
+/* Bottom tactile click bar & Leader Start button */
+.ctrl-bottom-bar {
+  display: flex;
+  gap: 10px;
+}
+
+.ctrl-click-pad {
+  flex: 1;
+  height: 58px;
+  border-radius: var(--r-lg);
+  border: var(--border-med);
+  background: #FFFFFF;
+  box-shadow: 0 5px 0 #000000;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.ctrl-click-pad:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #000000;
+}
+
+.ctrl-start-btn {
+  flex: 1.25;
+  height: 58px;
+  background: var(--hero-orange);
+  color: #FFFFFF;
+  font-size: 1.08rem;
+  border-radius: var(--r-lg);
+  box-shadow: 0 5px 0 #000000;
+}
+
+/* Crown Transfer Modal list */
+.crown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.crown-player-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: var(--border-med);
+  background: #FFFFFF;
+  box-shadow: 0 3px 0 #000000;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  transition: transform 0.14s var(--ease-spring), background 0.14s ease;
+}
+
+.crown-player-row:hover,
+.crown-player-row:active {
+  background: #FFF6D6;
+  transform: translateY(-2px);
+}
+
+.crown-confirm-box {
+  text-align: center;
+  padding: 10px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.crown-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+/* --- Portrait Lock / Landscape Guard (never turns sideways!) --- */
+.landscape-guard {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: #000000;
+  color: #FFFFFF;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  gap: 18px;
+}
+
+.landscape-phone-icon {
+  width: 68px;
+  height: 108px;
+  border: 5px solid #FFFFFF;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: rotateUpright 2s var(--ease-spring) infinite;
+}
+
+@keyframes rotateUpright {
+  0%   { transform: rotate(90deg); }
+  50%  { transform: rotate(0deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.landscape-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.landscape-sub {
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+  max-width: 320px;
+  line-height: 1.45;
+}
+
+/* Show landscape guard on phones/tablets turned sideways */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .landscape-guard {
+    display: flex;
+  }
+}

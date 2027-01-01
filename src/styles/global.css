@@ -1,0 +1,283 @@
+/* Animated drifting pastel mesh gradient (inspired by ilo_ocio.pdf Panel 1 & 2) */
+.app-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.bg-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #98DCB5 0%, #8EA3D2 45%, #F682A5 75%, #F9AF62 100%);
+}
+
+.bg-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+  opacity: 0.92;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.bg-blob--mint {
+  width: 68vw;
+  height: 68vw;
+  top: -22vw;
+  left: -18vw;
+  background: radial-gradient(circle, #90DAAF 0%, rgba(144, 218, 175, 0) 70%);
+  animation: blobDriftMint 18s ease-in-out infinite alternate;
+}
+
+.bg-blob--blue {
+  width: 72vw;
+  height: 72vw;
+  top: -18vw;
+  right: -18vw;
+  background: radial-gradient(circle, #6E87C8 0%, rgba(110, 135, 200, 0) 70%);
+  animation: blobDriftBlue 22s ease-in-out infinite alternate;
+}
+
+.bg-blob--pink {
+  width: 74vw;
+  height: 74vw;
+  bottom: -24vw;
+  left: -12vw;
+  background: radial-gradient(circle, #F4749C 0%, rgba(244, 116, 156, 0) 70%);
+  animation: blobDriftPink 20s ease-in-out infinite alternate;
+}
+
+.bg-blob--orange {
+  width: 66vw;
+  height: 66vw;
+  bottom: -22vw;
+  right: -14vw;
+  background: radial-gradient(circle, #FAA650 0%, rgba(250, 166, 80, 0) 70%);
+  animation: blobDriftOrange 17s ease-in-out infinite alternate;
+}
+
+@keyframes blobDriftMint {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(14vw, 10vh) scale(1.12); }
+  100% { transform: translate(6vw, 22vh) scale(0.95); }
+}
+@keyframes blobDriftBlue {
+  0%   { transform: translate(0, 0) scale(1.05); }
+  50%  { transform: translate(-14vw, 12vh) scale(0.94); }
+  100% { transform: translate(-6vw, 24vh) scale(1.12); }
+}
+@keyframes blobDriftPink {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(12vw, -12vh) scale(1.14); }
+  100% { transform: translate(22vw, -6vh) scale(0.96); }
+}
+@keyframes blobDriftOrange {
+  0%   { transform: translate(0, 0) scale(1.08); }
+  50%  { transform: translate(-16vw, -10vh) scale(0.92); }
+  100% { transform: translate(-8vw, -20vh) scale(1.1); }
+}
+
+/* Subtle Spider-Verse printed halftone dot texture for tactile richness */
+.bg-halftone {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.055) 1.15px, transparent 1.15px);
+  background-size: 18px 18px;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+/* Floating uniform-stroke translucent symbols layer (PDF Panel 2) */
+.bg-symbols {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bg-symbol {
+  position: absolute;
+  color: rgba(0, 0, 0, 0.16);
+  will-change: transform;
+  animation: symbolFloat var(--dur, 18s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+.bg-symbol svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes symbolFloat {
+  0%   { transform: translate(0, 0) rotate(var(--r0, -12deg)); }
+  50%  { transform: translate(var(--tx, 18px), var(--ty, -22px)) rotate(var(--r1, 8deg)); }
+  100% { transform: translate(calc(var(--tx, 18px) * -0.5), calc(var(--ty, -22px) * 0.8)) rotate(var(--r0, -12deg)); }
+}
+
+/* Crisp floating confetti dots matching the 4 hero ball colors (PDF Panel 2) */
+.bg-dot {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.78;
+  animation: dotBob var(--dur, 9s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+@keyframes dotBob {
+  0%   { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(var(--tx, 10px), var(--ty, -16px)) scale(1.18); }
+}
+
+/* Shared chunky modal system */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(12, 12, 18, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: fadeIn 0.22s var(--ease-apple) forwards;
+}
+
+.modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--paper-warm);
+  border: var(--border-thick);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-card);
+  padding: 28px 28px 26px;
+  animation: modalPop 0.36s var(--ease-spring) forwards;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.modal-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3.2vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-close-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: var(--border-med);
+  background: #FFFFFF;
+  box-shadow: 0 3px 0 #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s var(--ease-spring), box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.icon-close-btn:hover {
+  transform: translateY(-2px) rotate(6deg);
+  background: #FFF2F5;
+  box-shadow: 0 5px 0 #000000;
+}
+
+.icon-close-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #000000;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes modalPop {
+  from { opacity: 0; transform: scale(0.84) translateY(26px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Reusable tactile chunky button */
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border: var(--border-thick);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-hard);
+  transition:
+    transform 0.16s var(--ease-spring),
+    box-shadow 0.14s var(--ease-apple),
+    background 0.16s ease;
+}
+
+.pill-btn:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 0 #000000;
+}
+
+.pill-btn:active:not(:disabled) {
+  transform: translateY(4px) scale(0.98);
+  box-shadow: 0 3px 0 #000000;
+}
+
+.pill-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.25);
+}
+
+/* Compact toast notification */
+.toast-pill {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  padding: 12px 22px;
+  background: #000000;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  border-radius: var(--r-pill);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: toastDrop 0.32s var(--ease-spring) forwards;
+  white-space: nowrap;
+}
+
+@keyframes toastDrop {
+  from { opacity: 0; transform: translate(-50%, -22px) scale(0.86); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+/* Responsive scroll styling inside modals */
+.modal-card::-webkit-scrollbar {
+  width: 6px;
+}
+.modal-card::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 99px;
+}

@@ -1,0 +1,18 @@
+{
+  "name": "ilo ocio",
+  "short_name": "ilo ocio",
+  "description": "2-8 player local family party game — 일로 오시오",
+  "start_url": "/play",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/icons/mascot.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

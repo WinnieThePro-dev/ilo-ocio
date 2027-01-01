@@ -1,0 +1,562 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+import { getPlayerColor } from '../data/colors.js';
+import { MascotFace, CrownIcon } from '../components/MascotFace.jsx';
+import { CrownTransferModal } from '../components/CrownTransferModal.jsx';
+import { LandscapeGuard } from '../components/LandscapeGuard.jsx';
+import { audioEngine } from '../audio/audioEngine.js';
+
+/**
+ * Portrait-locked Phone Controller with Apple Magic Trackpad physics!
+ *
+ * Trackpad physics modeled after macOS Magic Trackpad:
+ * - Pure relative deltas (lift finger & reposition with ZERO cursor jump)
+ * - Non-linear velocity-based pointer acceleration curve:
+ *     slow finger -> precise targeting
+ *     fast flick  -> sweeping across the full TV screen
+ * - Smooth exponential inertial momentum / coasting after flick release
+ * - Tap-to-click detection (<220ms & <10px total movement) + tactile click bar
+ * - Haptic pulses (navigator.vibrate) + crisp mechanical SFX on every action
+ */
+function appleAccelGain(speedPxPerMs) {
+  const s = Math.max(0, speedPxPerMs);
+  if (s < 0.14) return 0.92;
+  if (s < 0.45) return 0.92 + ((s - 0.14) / 0.31) * 0.85;
+  if (s < 1.1) return 1.77 + ((s - 0.45) / 0.65) * 1.15;
+  return Math.min(3.4, 2.92 + (s - 1.1) * 0.35);
+}
+
+export function ControllerScreen({ t, lang }) {
+  const params = new URLSearchParams(window.location.search);
+  const initialRoom = (params.get('room') || '').toUpperCase();
+
+  const [roomCode, setRoomCode] = useState(initialRoom);
+  const [nickname, setNickname] = useState('');
+  const [error, setError] = useState('');
+  const [joinedPlayer, setJoinedPlayer] = useState(null);
+  const [roomState, setRoomState] = useState(null);
+  const [connected, setConnected] = useState(false);
+  const [toast, setToast] = useState('');
+  const [crownModalOpen, setCrownModalOpen] = useState(false);
+  const [padPressed, setPadPressed] = useState(false);
+  const [fingerPos, setFingerPos] = useState(null);
+  const [ripples, setRipples] = useState([]);
+
+  const socketRef = useRef(null);
+  const joinedPlayerRef = useRef(null);
+  joinedPlayerRef.current = joinedPlayer;
+  const cursorRef = useRef({ x: 0.5, y: 0.5, vx: 0, vy: 0 });
+  const touchRef = useRef({
+    active: false,
+    id: null,
+    lastX: 0,
+    lastY: 0,
+    lastTime: 0,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    moved: 0,
+    emaVx: 0,
+    emaVy: 0,
+  });
+  const coastRafRef = useRef(null);
+  const padRef = useRef(null);
+  const bumpCooldownRef = useRef(0);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 2400);
+  };
+
+  // Attempt native portrait orientation lock where supported (Android Chrome/PWA)
+  useEffect(() => {
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        screen.orientation.lock('portrait').catch(() => {});
+      }
+    } catch {}
+  }, []);
+
+  // Connect Socket.IO
+  useEffect(() => {
+    const socket = io({ transports: ['websocket', 'polling'] });
+    socketRef.current = socket;
+
+    socket.on('connect', () => setConnected(true));
+    socket.on('disconnect', () => setConnected(false));
+
+    socket.on('room:state', (state) => {
+      setRoomState(state);
+      setJoinedPlayer((prev) => {
+        if (!prev) return prev;
+        const fresh = state.players.find((p) => p.id === prev.id);
+        return fresh ? { ...prev, ...fresh } : prev;
+      });
+    });
+
+    socket.on('color:taken', ({ byNickname }) => {
+      audioEngine.playSfx('colorTaken');
+      audioEngine.vibrate([35, 35, 35]);
+      showToast(t('colorTakenToast', { name: byNickname || '?' }));
+    });
+
+    socket.on('crown:transferred', ({ toId, toNickname }) => {
+      audioEngine.playSfx('crownTransfer');
+      setJoinedPlayer((prev) => {
+        if (prev && prev.id === toId) {
+          audioEngine.vibrate([20, 35, 45, 35, 60]);
+          showToast(t('crownReceivedToast'));
+        } else {
+          audioEngine.vibrate(14);
+          showToast(t('crownPassedToast', { name: toNickname }));
+        }
+        return prev;
+      });
+    });
+
+    socket.on('game:started', () => {
+      audioEngine.playSfx('gameStartFanfare');
+      audioEngine.vibrate([30, 40, 60]);
+      showToast(t('startedToast'));
+    });
+
+    return () => {
+      socket.disconnect();
+      if (coastRafRef.current) cancelAnimationFrame(coastRafRef.current);
+    };
+  }, []);
+
+  const emitCursor = (moving, vx = 0, vy = 0) => {
+    if (!socketRef.current || !joinedPlayerRef.current) return;
+    socketRef.current.emit('player:cursor', {
+      x: cursorRef.current.x,
+      y: cursorRef.current.y,
+      vx,
+      vy,
+      moving,
+    });
+  };
+
+  const triggerRipple = (clientX, clientY) => {
+    const pad = padRef.current;
+    if (!pad) return;
+    const rect = pad.getBoundingClientRect();
+    const id = `${Date.now()}_${Math.random()}`;
+    setRipples((prev) => [...prev.slice(-4), { id, x: clientX - rect.left, y: clientY - rect.top }]);
+    setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 450);
+  };
+
+  const fireClick = (clientX, clientY) => {
+    audioEngine.unlock();
+    audioEngine.playSfx('trackpadTap');
+    audioEngine.vibrate(12);
+    if (clientX !== undefined && clientY !== undefined) {
+      triggerRipple(clientX, clientY);
+    }
+    if (socketRef.current && joinedPlayerRef.current) {
+      socketRef.current.emit('player:click', {
+        x: cursorRef.current.x,
+        y: cursorRef.current.y,
+      });
+    }
+  };
+
+  const applyDelta = (rawDx, rawDy, dtMs) => {
+    const dt = Math.max(4, Math.min(48, dtMs));
+    const speed = Math.hypot(rawDx, rawDy) / dt;
+    const gain = appleAccelGain(speed);
+
+    // Normalize relative to a comfortable TV-width sweep
+    const normScale = 1 / Math.max(240, window.innerWidth * 0.85);
+    const nx = rawDx * gain * normScale;
+    const ny = rawDy * gain * normScale * 1.15;
+
+    let nextX = cursorRef.current.x + nx;
+    let nextY = cursorRef.current.y + ny;
+
+    // Gentle edge bump haptic if sliding into the screen edge!
+    const now = performance.now();
+    if ((nextX < 0.02 || nextX > 0.98 || nextY < 0.03 || nextY > 0.97) && now - bumpCooldownRef.current > 260) {
+      bumpCooldownRef.current = now;
+      audioEngine.vibrate(8);
+    }
+
+    nextX = Math.max(0.02, Math.min(0.98, nextX));
+    nextY = Math.max(0.03, Math.min(0.97, nextY));
+
+    cursorRef.current.x = nextX;
+    cursorRef.current.y = nextY;
+
+    // Smooth exponential moving average velocity for silky teardrop morph & inertia!
+    const tState = touchRef.current;
+    tState.emaVx = tState.emaVx * 0.55 + nx * 0.45;
+    tState.emaVy = tState.emaVy * 0.55 + ny * 0.45;
+
+    emitCursor(true, tState.emaVx, tState.emaVy);
+  };
+
+  const startCoasting = () => {
+    if (coastRafRef.current) cancelAnimationFrame(coastRafRef.current);
+    let vx = touchRef.current.emaVx;
+    let vy = touchRef.current.emaVy;
+    let last = performance.now();
+
+    const step = (now) => {
+      const dt = Math.max(8, Math.min(40, now - last));
+      last = now;
+      const decay = Math.pow(0.86, dt / 16.67);
+      vx *= decay;
+      vy *= decay;
+
+      const speed = Math.hypot(vx, vy);
+      if (speed < 0.0012) {
+        emitCursor(false, 0, 0);
+        coastRafRef.current = null;
+        return;
+      }
+
+      cursorRef.current.x = Math.max(0.02, Math.min(0.98, cursorRef.current.x + vx));
+      cursorRef.current.y = Math.max(0.03, Math.min(0.97, cursorRef.current.y + vy));
+      emitCursor(true, vx, vy);
+      coastRafRef.current = requestAnimationFrame(step);
+    };
+
+    if (Math.hypot(vx, vy) > 0.006) {
+      coastRafRef.current = requestAnimationFrame(step);
+    } else {
+      emitCursor(false, 0, 0);
+    }
+  };
+
+  // Pointer / Touch handlers on the huge Mac-style trackpad
+  const onPadPointerDown = (e) => {
+    e.preventDefault();
+    audioEngine.unlock();
+    if (coastRafRef.current) {
+      cancelAnimationFrame(coastRafRef.current);
+      coastRafRef.current = null;
+    }
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const now = performance.now();
+    touchRef.current = {
+      active: true,
+      id: e.pointerId,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastTime: now,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: now,
+      moved: 0,
+      emaVx: 0,
+      emaVy: 0,
+    };
+    setPadPressed(true);
+    const rect = padRef.current?.getBoundingClientRect();
+    if (rect) {
+      setFingerPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }
+  };
+
+  const onPadPointerMove = (e) => {
+    const tState = touchRef.current;
+    if (!tState.active || tState.id !== e.pointerId) return;
+    e.preventDefault();
+    const now = performance.now();
+    const dx = e.clientX - tState.lastX;
+    const dy = e.clientY - tState.lastY;
+    const dt = now - tState.lastTime;
+
+    tState.moved += Math.hypot(dx, dy);
+    tState.lastX = e.clientX;
+    tState.lastY = e.clientY;
+    tState.lastTime = now;
+
+    applyDelta(dx, dy, dt);
+
+    const rect = padRef.current?.getBoundingClientRect();
+    if (rect) {
+      setFingerPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }
+  };
+
+  const onPadPointerUp = (e) => {
+    const tState = touchRef.current;
+    if (!tState.active || tState.id !== e.pointerId) return;
+    e.preventDefault();
+    const elapsed = performance.now() - tState.startTime;
+    const totalMoved = tState.moved;
+    tState.active = false;
+    setPadPressed(false);
+    setFingerPos(null);
+
+    if (elapsed < 220 && totalMoved < 11) {
+      // Crisp Mac Trackpad tap-to-click!
+      fireClick(e.clientX, e.clientY);
+      emitCursor(false, 0, 0);
+    } else {
+      startCoasting();
+    }
+  };
+
+  const handleJoin = (e) => {
+    e.preventDefault();
+    audioEngine.unlock();
+    const clean = nickname.trim();
+    if (!clean) {
+      setError(t('nicknameErrorEmpty'));
+      audioEngine.playSfx('error');
+      audioEngine.vibrate([30, 30]);
+      return;
+    }
+    if (clean.length > 12) {
+      setError(t('nicknameErrorLong'));
+      audioEngine.playSfx('error');
+      return;
+    }
+    if (!/^[A-Za-z0-9 ]+$/.test(clean)) {
+      setError(t('nicknameErrorEnglish'));
+      audioEngine.playSfx('error');
+      audioEngine.vibrate([30, 30]);
+      return;
+    }
+
+    setError('');
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    socket.emit('player:join', { roomCode: roomCode.trim().toUpperCase(), nickname: clean }, (res) => {
+      if (!res?.ok) {
+        audioEngine.playSfx('error');
+        audioEngine.vibrate([30, 30, 30]);
+        if (res?.reason === 'room_not_found') setError(t('roomNotFound'));
+        else if (res?.reason === 'room_full') setError(t('roomFull'));
+        else if (res?.reason === 'english_only') setError(t('nicknameErrorEnglish'));
+        else setError(t('roomNotFound'));
+        return;
+      }
+
+      cursorRef.current.x = res.player.x;
+      cursorRef.current.y = res.player.y;
+      setJoinedPlayer(res.player);
+      setRoomState(res.state);
+      audioEngine.playSfx('playerJoin', res.player.number);
+      audioEngine.vibrate([18, 25, 32]);
+    });
+  };
+
+  const handleTransferCrown = (targetPlayerId) => {
+    socketRef.current?.emit('crown:transfer', { targetPlayerId });
+  };
+
+  const handleStartFromPhone = () => {
+    audioEngine.playSfx('startPress');
+    audioEngine.vibrate([20, 30, 50]);
+    socketRef.current?.emit('game:start');
+  };
+
+  const isCrown = joinedPlayer && roomState?.crownPlayerId === joinedPlayer.id;
+  const color = joinedPlayer ? getPlayerColor(joinedPlayer.colorIndex) : null;
+  const players = roomState?.players || [];
+  const crownPlayer = players.find((p) => p.id === roomState?.crownPlayerId);
+  const canStart = players.length >= 2;
+
+  return (
+    <>
+      <LandscapeGuard t={t} />
+
+      <div className="ctrl-root">
+        {toast && <div className="toast-pill">{toast}</div>}
+
+        {!joinedPlayer ? (
+          <div className="ctrl-join">
+            <form className="ctrl-join-card" onSubmit={handleJoin}>
+              <MascotFace fill="#F5831F" ringWidth={8} className="ctrl-join-mascot" />
+              <div className="ctrl-join-title">ilo ocio</div>
+              <div className="ctrl-join-room">{roomCode || '----'}</div>
+
+              {!initialRoom && (
+                <div className="ctrl-field">
+                  <label className="ctrl-label" htmlFor="ctrl-room-input">{t('roomCode')}</label>
+                  <input
+                    id="ctrl-room-input"
+                    type="text"
+                    className="ctrl-input"
+                    value={roomCode}
+                    onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                    placeholder="OCIO"
+                    autoCapitalize="characters"
+                  />
+                </div>
+              )}
+
+              <div className="ctrl-field">
+                <label className="ctrl-label" htmlFor="ctrl-nickname-input">{t('nicknameLabel')}</label>
+                <input
+                  id="ctrl-nickname-input"
+                  type="text"
+                  className="ctrl-input"
+                  value={nickname}
+                  onChange={(e) => {
+                    setNickname(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder={t('nicknamePlaceholder')}
+                  maxLength={12}
+                  autoComplete="off"
+                  autoCapitalize="words"
+                />
+                <div className="ctrl-hint">{t('nicknameHint')}</div>
+              </div>
+
+              {error && <div className="ctrl-error">{error}</div>}
+
+              <button
+                type="submit"
+                id="ctrl-join-btn"
+                className="pill-btn ctrl-join-btn"
+                disabled={!connected}
+              >
+                {connected ? t('joinBtn') : t('reconnecting')}
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="ctrl-active">
+            {/* Compact Top Player HUD */}
+            <div className="ctrl-hud">
+              <div className="ctrl-player-info">
+                <div
+                  className="ctrl-num-badge"
+                  style={{
+                    background: color ? color.hex : '#FFFFFF',
+                    color: color ? color.text : '#000000',
+                  }}
+                >
+                  {isCrown && <CrownIcon className="ctrl-hud-crown" />}
+                  {joinedPlayer.number}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="ctrl-name">{joinedPlayer.nickname}</div>
+                  {isCrown && <div className="ctrl-crown-status">👑 {t('youAreCrown')}</div>}
+                </div>
+              </div>
+
+              {isCrown && (
+                <button
+                  type="button"
+                  id="ctrl-give-crown-btn"
+                  className="ctrl-give-crown-btn"
+                  onClick={() => {
+                    audioEngine.playSfx('modalOpen');
+                    audioEngine.vibrate(14);
+                    setCrownModalOpen(true);
+                  }}
+                >
+                  <CrownIcon style={{ width: 18, height: 14 }} />
+                  {t('giveCrown')}
+                </button>
+              )}
+            </div>
+
+            {/* Subtle contextual prompt */}
+            <div className="ctrl-banner">
+              {!color
+                ? t('pickColorPrompt')
+                : isCrown
+                ? canStart
+                  ? t('readyToStart')
+                  : t('needMorePlayers')
+                : t('waitingLeader', { name: crownPlayer?.nickname || 'Leader' })}
+            </div>
+
+            {/* HUGE Apple Magic Trackpad surface! */}
+            <div
+              ref={padRef}
+              id="mac-trackpad"
+              className={`mac-trackpad ${padPressed ? 'mac-trackpad--pressed' : ''}`}
+              onPointerDown={onPadPointerDown}
+              onPointerMove={onPadPointerMove}
+              onPointerUp={onPadPointerUp}
+              onPointerCancel={onPadPointerUp}
+            >
+              <div className="mac-trackpad-subtle-grid" />
+
+              <div className="mac-trackpad-watermark">
+                <MascotFace
+                  fill={color ? color.hex : '#FFFFFF'}
+                  ringWidth={8}
+                  eyeTilt={color ? color.eyeTilt : -14}
+                  className="mac-trackpad-watermark-face"
+                />
+                <div className="mac-trackpad-hint">{t('trackpadHint')}</div>
+              </div>
+
+              {fingerPos && (
+                <div
+                  className="pad-finger-dot"
+                  style={{
+                    left: fingerPos.x,
+                    top: fingerPos.y,
+                    background: color ? color.hex : '#FFFFFF',
+                  }}
+                />
+              )}
+
+              {ripples.map((r) => (
+                <div
+                  key={r.id}
+                  className="pad-ripple"
+                  style={{
+                    left: r.x,
+                    top: r.y,
+                    borderColor: color ? color.hex : '#000000',
+                  }}
+                />
+              ))}
+            </div>
+
+            {/* Bottom tactile Click bar + Leader Start button */}
+            <div className="ctrl-bottom-bar">
+              <button
+                type="button"
+                id="ctrl-click-btn"
+                className="ctrl-click-pad"
+                style={{
+                  background: color ? color.hex : '#FFFFFF',
+                  color: color ? color.text : '#000000',
+                }}
+                onClick={() => fireClick()}
+              >
+                {t('clickBtn')}
+              </button>
+
+              {isCrown && (
+                <button
+                  type="button"
+                  id="ctrl-start-btn"
+                  className="pill-btn ctrl-start-btn"
+                  disabled={!canStart}
+                  onClick={handleStartFromPhone}
+                >
+                  {t('startGame')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <CrownTransferModal
+          open={crownModalOpen}
+          onClose={() => setCrownModalOpen(false)}
+          players={players}
+          myId={joinedPlayer?.id}
+          onConfirmTransfer={handleTransferCrown}
+          t={t}
+        />
+      </div>
+    </>
+  );
+}
