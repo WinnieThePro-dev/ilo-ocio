@@ -1,6 +1,6 @@
 import React from 'react';
 import { audioEngine } from '../audio/audioEngine.js';
-import { SettingsIcon, GlobeIcon, MusicIcon, SfxIcon } from './GameIcons.jsx';
+import { GlobeIcon, MusicIcon, SfxIcon } from './GameIcons.jsx';
 
 function SwitchToggle({ isOn, onToggle, labelOn, labelOff, ariaLabel }) {
   return (
@@ -59,7 +59,6 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">
-            <SettingsIcon size={32} />
             {t('settingsTitle')}
           </h2>
           <button

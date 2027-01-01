@@ -28,6 +28,7 @@ export function LobbyScreen({
   const swatchRefs = useRef({});
   const swatchRectsRef = useRef({});
   const cursorElsRef = useRef({});
+  const domCacheRef = useRef({});
   const smoothedRef = useRef({});
   const startBtnRef = useRef(null);
   const playersRef = useRef([]);
@@ -99,8 +100,17 @@ export function LobbyScreen({
   // Silky 60-120fps requestAnimationFrame loop driving cursor position, turning & continuous static↔moving morph!
   useEffect(() => {
     let rafId = null;
+    let lastTick = performance.now();
 
     const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000));
+      lastTick = now;
+
+      const posAlpha = 1 - Math.exp(-28 * dt);
+      const morphInAlpha = 1 - Math.exp(-18 * dt);
+      const morphOutAlpha = 1 - Math.exp(-10 * dt);
+      const rotAlpha = 1 - Math.exp(-20 * dt);
+
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const list = playersRef.current;
@@ -113,6 +123,18 @@ export function LobbyScreen({
         const el = cursorElsRef.current[p.id];
         if (!el) continue;
 
+        let dom = domCacheRef.current[p.id];
+        if (!dom || dom.root !== el) {
+          dom = {
+            root: el,
+            outerPath: el.querySelector('.cursor-outer-path'),
+            whitePath: el.querySelector('.cursor-white-path'),
+            rotator: el.querySelector('.cursor-morph-rotator'),
+            eyes: el.querySelector('.cursor-tip-eyes'),
+          };
+          domCacheRef.current[p.id] = dom;
+        }
+
         const target = targets[p.id] || {
           x: p.x ?? 0.5,
           y: p.y ?? 0.5,
@@ -123,15 +145,15 @@ export function LobbyScreen({
         };
         let cur = smoothedRef.current[p.id];
         if (!cur) {
-          cur = { x: target.x, y: target.y, morph: 0, angle: 0, stopUntil: 0 };
+          cur = { x: target.x, y: target.y, morph: 0, angle: 0, stopUntil: 0, lastE: -1 };
           smoothedRef.current[p.id] = cur;
         }
 
-        // Crisp, ultra-responsive follow paired with WebRTC P2P direct updates
+        // Frame-rate-independent exponential smoothing absorbs Wi-Fi arrival jitter cleanly
         const dx = target.x - cur.x;
         const dy = target.y - cur.y;
-        cur.x += dx * 0.78;
-        cur.y += dy * 0.78;
+        cur.x += dx * posAlpha;
+        cur.y += dy * posAlpha;
 
         const px = cur.x * vw;
         const py = cur.y * vh;
@@ -147,7 +169,7 @@ export function LobbyScreen({
 
         if (isMovingNow) {
           cur.stopUntil = now + 120;
-          cur.morph += (1 - cur.morph) * 0.24;
+          cur.morph += (1 - cur.morph) * morphInAlpha;
           // Shortest-arc angular lerp toward travel direction (parametric beak points straight UP / -Y)
           const moveX = Math.abs(target.vx || 0) > 0.0005 ? target.vx : dx;
           const moveY = Math.abs(target.vy || 0) > 0.0005 ? target.vy : dy;
@@ -155,26 +177,27 @@ export function LobbyScreen({
             const travelDeg = (Math.atan2(moveY, moveX) * 180) / Math.PI;
             const desired = travelDeg + 90;
             const diff = ((desired - cur.angle + 540) % 360) - 180;
-            cur.angle += diff * 0.24;
+            cur.angle += diff * rotAlpha;
           }
         } else if (now > cur.stopUntil) {
-          cur.morph += (0 - cur.morph) * 0.12;
+          cur.morph += (0 - cur.morph) * morphOutAlpha;
         }
 
         // True liquid shape morph: beak physically sticks out & retracts (ZERO opacity cross-fade!)
         const m = Math.max(0, Math.min(1, cur.morph));
         const e = smoothstep(m);
-        const outerPath = el.querySelector('.cursor-outer-path');
-        const whitePath = el.querySelector('.cursor-white-path');
-        const rotator = el.querySelector('.cursor-morph-rotator');
-        const eyes = el.querySelector('.cursor-tip-eyes');
 
-        if (outerPath) outerPath.setAttribute('d', buildTeardropPath(55, 44, e));
-        if (whitePath) whitePath.setAttribute('d', buildTeardropPath(41, 38, e));
-        if (rotator) rotator.style.transform = `rotate(${cur.angle.toFixed(1)}deg)`;
-        if (eyes) {
-          const eyeScale = Math.max(0, Math.min(1, (e - 0.18) / 0.82));
-          eyes.style.transform = `translateY(${(14 * (1 - eyeScale)).toFixed(2)}px) scale(${eyeScale.toFixed(3)})`;
+        if (Math.abs(e - cur.lastE) > 0.003) {
+          cur.lastE = e;
+          if (dom.outerPath) dom.outerPath.setAttribute('d', buildTeardropPath(55, 44, e));
+          if (dom.whitePath) dom.whitePath.setAttribute('d', buildTeardropPath(41, 38, e));
+          if (dom.eyes) {
+            const eyeScale = Math.max(0, Math.min(1, (e - 0.18) / 0.82));
+            dom.eyes.style.transform = `translateY(${(14 * (1 - eyeScale)).toFixed(2)}px) scale(${eyeScale.toFixed(3)})`;
+          }
+        }
+        if (dom.rotator) {
+          dom.rotator.style.transform = `rotate(${cur.angle.toFixed(1)}deg)`;
         }
 
         // Check cached swatch hover directly on DOM class (zero React re-render!)

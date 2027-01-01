@@ -97,8 +97,9 @@ export class ProceduralBGM {
     this.bus = null;
     this.delaySend = null;
     this.noiseBuffer = null;
-    this.customAudio = null;
-    this.customChecked = new Map();
+    this.bufferCache = new Map();
+    this.bufferSource = null;
+    this.customGain = null;
   }
 
   ensureNoiseBuffer(ctx) {
@@ -141,19 +142,29 @@ export class ProceduralBGM {
     this.delaySend = delay;
   }
 
-  async checkCustomFile(name) {
-    if (!APP_CONFIG.useCustomAudioFiles) return null;
-    if (this.customChecked.has(name)) return this.customChecked.get(name);
-    const url = `/audio/${name}.mp3`;
-    try {
-      const res = await fetch(url, { method: 'HEAD' });
-      const ok = res.ok && (res.headers.get('content-type') || '').includes('audio');
-      this.customChecked.set(name, ok ? url : null);
-      return ok ? url : null;
-    } catch {
-      this.customChecked.set(name, null);
-      return null;
-    }
+  loadAudioBuffer(ctx, url) {
+    if (!APP_CONFIG.useCustomAudioFiles || !ctx) return Promise.resolve(null);
+    if (this.bufferCache.has(url)) return this.bufferCache.get(url);
+
+    const promise = (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const arrayBuf = await res.arrayBuffer();
+        return await ctx.decodeAudioData(arrayBuf);
+      } catch {
+        return null;
+      }
+    })();
+
+    this.bufferCache.set(url, promise);
+    return promise;
+  }
+
+  preload(ctx) {
+    if (!APP_CONFIG.useCustomAudioFiles || !ctx) return;
+    this.loadAudioBuffer(ctx, '/audio/bgm-home.mp3');
+    this.loadAudioBuffer(ctx, '/audio/bgm-lobby.mp3');
   }
 
   scheduleKick(t, gain = 0.28) {
@@ -376,21 +387,35 @@ export class ProceduralBGM {
   }
 
   async start(ctx, dest, mode = 'home') {
-    if (this.mode === mode && (this.timer || this.customAudio)) return;
+    if (this.mode === mode && (this.timer || this.bufferSource)) return;
     this.stop();
     this.ctx = ctx;
     this.mode = mode;
     this.step = 0;
 
-    const customUrl = await this.checkCustomFile(mode === 'lobby' ? 'bgm-lobby' : 'bgm-home');
-    if (this.mode !== mode) return;
-    if (customUrl) {
-      const audio = new Audio(customUrl);
-      audio.loop = true;
-      audio.volume = 0.44;
-      this.customAudio = audio;
-      audio.play().catch(() => {});
-      return;
+    if (APP_CONFIG.useCustomAudioFiles) {
+      const url = mode === 'lobby' ? '/audio/bgm-lobby.mp3' : '/audio/bgm-home.mp3';
+      const buffer = await this.loadAudioBuffer(ctx, url);
+      if (this.mode !== mode) return;
+      if (buffer) {
+        try {
+          const customGain = ctx.createGain();
+          customGain.gain.value = 0.55;
+          customGain.connect(dest);
+
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+          src.connect(customGain);
+          src.start(0);
+
+          this.customGain = customGain;
+          this.bufferSource = src;
+          return;
+        } catch {
+          // Fall through cleanly to procedural synth fallback
+        }
+      }
     }
 
     this.setupBus(ctx, dest);
@@ -425,12 +450,20 @@ export class ProceduralBGM {
       clearInterval(this.timer);
       this.timer = null;
     }
-    if (this.customAudio) {
+    if (this.bufferSource) {
       try {
-        this.customAudio.pause();
-        this.customAudio.currentTime = 0;
+        this.bufferSource.stop();
       } catch {}
-      this.customAudio = null;
+      try {
+        this.bufferSource.disconnect();
+      } catch {}
+      this.bufferSource = null;
+    }
+    if (this.customGain) {
+      try {
+        this.customGain.disconnect();
+      } catch {}
+      this.customGain = null;
     }
   }
 }

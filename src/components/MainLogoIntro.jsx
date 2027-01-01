@@ -6,234 +6,49 @@ function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function easeOutCubic(t) {
-  const x = 1 - clamp01(t);
-  return 1 - x * x * x;
-}
-
-function easeInOutCubic(t) {
+// Pure smooth one-way deceleration (Apple / Nintendo Switch feel — zero wobble, zero reverse bounce!)
+function easeOutExpo(t) {
   const x = clamp01(t);
-  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
+  return x >= 1 ? 1 : 1 - Math.pow(2, -9 * x);
 }
 
 /**
- * Generates a ribbon path whose curvature smoothly bends from 0 (completely straight!)
- * into a circular arc around (cx, cy), while carrying a damped traveling sine wave
- * so the shape genuinely "wave-curls" from a straight line into a curved letter!
- */
-function sampleCurlingRibbon({
-  cx,
-  cy,
-  radius,
-  arcSpanRad,
-  endAngleRad,
-  length,
-  waveAmp,
-  waveCycles = 1.6,
-  wavePhase = 0,
-  startOffsetX = 0,
-  startOffsetY = 0,
-  curlT,
-  segments = 36,
-  sweepDir = 1, // +1 CCW in screen coords, -1 CW
-}) {
-  // Smoothly blend curvature from nearly flat (straight arrow/ribbon) to exact target arc!
-  const k = Math.max(0.0001, curlT) * (arcSpanRad / length);
-  const pts = [];
-
-  // Anchor the leading tip (s = 0) along a flying path that lands right at the exact arc tip!
-  const targetTipX = cx + Math.cos(endAngleRad) * radius;
-  const targetTipY = cy + Math.sin(endAngleRad) * radius;
-  const tipX = targetTipX + startOffsetX;
-  const tipY = targetTipY + startOffsetY;
-
-  // Tangent direction at s=0 going backward along the curve toward the tail
-  const targetTangentAngle = endAngleRad - sweepDir * (Math.PI / 2);
-  // When straight (curlT = 0), align neatly with the flight vector coming from startOffset
-  const flightAngle =
-    Math.hypot(startOffsetX, startOffsetY) > 1
-      ? Math.atan2(startOffsetY, startOffsetX)
-      : targetTangentAngle;
-  // Shortest-arc angle blend
-  const angleDiff = ((targetTangentAngle - flightAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-  const headTangentAngle = flightAngle + angleDiff * curlT;
-
-  let x = tipX;
-  let y = tipY;
-  let theta = headTangentAngle;
-  const ds = length / segments;
-
-  for (let i = 0; i <= segments; i++) {
-    const frac = i / segments;
-    const wave =
-      waveAmp *
-      Math.sin(frac * Math.PI * 2 * waveCycles + wavePhase) *
-      Math.sin(frac * Math.PI); // pin endpoints cleanly
-    const nx = -Math.sin(theta);
-    const ny = Math.cos(theta);
-    pts.push({
-      x: x + nx * wave,
-      y: y + ny * wave,
-      theta,
-    });
-    const dTheta = -sweepDir * k * ds;
-    const midTheta = theta + dTheta * 0.5;
-    x += Math.cos(midTheta) * ds;
-    y += Math.sin(midTheta) * ds;
-    theta += dTheta;
-  }
-
-  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
-  for (let i = 1; i < pts.length; i++) {
-    d += ` L ${pts[i].x.toFixed(2)} ${pts[i].y.toFixed(2)}`;
-  }
-
-  return { d, tip: pts[0], tail: pts[pts.length - 1] };
-}
-
-/**
- * Arrowhead polygon locked to the leading tip of a curling ribbon.
- * Scales smoothly from a crisp flying arrow down into the letter's serif cap.
- */
-function buildArrowHeadPath(tip, size, widthRatio = 0.72) {
-  if (size <= 0.8) return '';
-  // Leading tip points opposite to the backward-walking tangent!
-  const fx = -Math.cos(tip.theta);
-  const fy = -Math.sin(tip.theta);
-  const px = -fy;
-  const py = fx;
-  const tipX = tip.x + fx * size * 0.85;
-  const tipY = tip.y + fy * size * 0.85;
-  const baseX = tip.x - fx * size * 0.45;
-  const baseY = tip.y - fy * size * 0.45;
-  const halfW = size * widthRatio;
-
-  return [
-    `M ${tipX.toFixed(2)} ${tipY.toFixed(2)}`,
-    `L ${(baseX + px * halfW).toFixed(2)} ${(baseY + py * halfW).toFixed(2)}`,
-    `L ${(tip.x - fx * size * 0.1).toFixed(2)} ${(tip.y - fy * size * 0.1).toFixed(2)}`,
-    `L ${(baseX - px * halfW).toFixed(2)} ${(baseY - py * halfW).toFixed(2)}`,
-    'Z',
-  ].join(' ');
-}
-
-/**
- * 4-point star morphing smoothly into a thick round ring (used for oBot!).
- * Returns a closed polygon path centered at (cx, cy).
- */
-function buildStarToRingPath(cx, cy, outerR, thickness, morphT, rotationRad) {
-  const spikes = 4;
-  const steps = 48;
-  const innerBias = lerp(0.36, 1.0, morphT);
-  const pts = [];
-  for (let i = 0; i < steps; i++) {
-    const a = (i / steps) * Math.PI * 2 + rotationRad;
-    const starWave = 0.5 + 0.5 * Math.cos((i / steps) * Math.PI * 2 * spikes);
-    const r = outerR * lerp(innerBias, 1.0, Math.pow(starWave, 1.6));
-    pts.push(`${(cx + Math.cos(a) * r).toFixed(2)} ${(cy + Math.sin(a) * r).toFixed(2)}`);
-  }
-  const holeR = Math.max(0.1, outerR - thickness) * lerp(0.15, 1.0, morphT);
-  const hole = [];
-  for (let i = steps - 1; i >= 0; i--) {
-    const a = (i / steps) * Math.PI * 2 + rotationRad;
-    hole.push(`${(cx + Math.cos(a) * holeR).toFixed(2)} ${(cy + Math.sin(a) * holeR).toFixed(2)}`);
-  }
-  return `M ${pts[0]} L ${pts.slice(1).join(' L ')} Z M ${hole[0]} L ${hole.slice(1).join(' L ')} Z`;
-}
-
-/**
- * Diamond / horizontal dash morphing elastically into a serifed vertical bar (for i1, l, i2!).
- */
-function buildBarMorphPath(cx, cy, w, h, diamondMix, serifMix) {
-  // Morph between a diamond/rhombus (diamondMix=1) and a rounded-ish serif bar (diamondMix=0)
-  const hw = w * 0.5;
-  const hh = h * 0.5;
-  const sw = hw + serifMix * w * 0.55;
-  const sh = Math.min(h * 0.24, 15.5) * serifMix;
-
-  // Interpolate key silhouette vertices around center
-  const dScale = 1 - diamondMix;
-  const topY = cy - hh;
-  const botY = cy + hh;
-
-  if (diamondMix > 0.02) {
-    // 8-point diamond-to-rectangle blend
-    const rx = lerp(0, hw, dScale);
-    const ry = lerp(0, hh, dScale);
-    const pts = [
-      [cx - rx, topY],
-      [cx + rx, topY],
-      [cx + hw, cy - ry],
-      [cx + hw, cy + ry],
-      [cx + rx, botY],
-      [cx - rx, botY],
-      [cx - hw, cy + ry],
-      [cx - hw, cy - ry],
-    ];
-    return `M ${pts.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' L ')} Z`;
-  }
-
-  return [
-    `M ${(cx - sw).toFixed(2)} ${(botY - sh).toFixed(2)}`,
-    `L ${(cx - hw).toFixed(2)} ${(botY - sh).toFixed(2)}`,
-    `L ${(cx - hw).toFixed(2)} ${(topY + sh).toFixed(2)}`,
-    `L ${(cx - sw * 0.65).toFixed(2)} ${(topY + sh).toFixed(2)}`,
-    `L ${(cx - sw * 0.65).toFixed(2)} ${topY.toFixed(2)}`,
-    `L ${(cx + hw).toFixed(2)} ${topY.toFixed(2)}`,
-    `L ${(cx + hw).toFixed(2)} ${(botY - sh).toFixed(2)}`,
-    `L ${(cx + sw).toFixed(2)} ${(botY - sh).toFixed(2)}`,
-    `L ${(cx + sw).toFixed(2)} ${botY.toFixed(2)}`,
-    `L ${(cx - sw).toFixed(2)} ${botY.toFixed(2)}`,
-    'Z',
-  ].join(' ');
-}
-
-/**
- * Showstopper 60fps parametric shape-morphing logo intro!
+ * Clean, smooth, one-way, ZERO-fade animated assembly of Win Kim's EXACT PDF `mainLogo`!
  *
- * Every letter starts as a whole new geometric shape and morphs smoothly into Win Kim's
- * 100% exact PDF `mainLogo`:
- * - `c`: flies in from TOP-RIGHT as a **straight arrow**, ripples with a wave, and **wave-curls** into `c`!
- * - `oTop` & `oEnd`: fly in as **straight wavy ribbons** that curl smoothly into full 360° loops!
- * - `i1`: spinning diamond morphing into a vertical serifed bar!
- * - `l`: flat horizontal beam whipping 90° and unrolling vertically!
- * - `oBot`: spinning 4-point star inflating smoothly into the lower ring (fusing into exact PDF `158`)!
- * - `i2`: sleek horizontal dart flipping upright into `i`!
- * - 4 exact colored balls follow with their 4 distinct personalities + SFX + instrumental fanfare!
+ * - ZERO opacity fades anywhere (every part uses crisp geometric clip/mask sweeps or scale 0 -> 1).
+ * - ZERO wobble or overshoot — pure smooth Expo deceleration directly into Win Kim's exact vectors.
+ * - `i1`, `l`, `i2`: slide cleanly out from crisp clip bounds.
+ * - `oo` (exact PDF path 158) & final `o` (159): traced smoothly around their circles via SVG stroke masks.
+ * - `c` (163): swept clockwise in one sleek continuous circular arrow motion through its arrowhead!
+ * - 4 exact colored balls: glide smoothly along one-way paths from scale(0) into place.
  */
 export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
-  const [phase, setPhase] = useState('idle'); // idle | morphing | balls | lock | settled
-  const [showImpact, setShowImpact] = useState(false);
-
+  const [phase, setPhase] = useState('idle'); // idle | animating | settled
   const timersRef = useRef([]);
   const rafRef = useRef(null);
 
-  // Direct DOM refs for silky zero-React-rerender 60fps SVG path morphing!
-  const cBodyRef = useRef(null);
-  const cHeadRef = useRef(null);
-  const cExactRef = useRef(null);
-  const oTopBodyRef = useRef(null);
-  const oTopExactRef = useRef(null);
+  // Direct DOM refs for zero-React-rerender 60fps one-way animation
+  const i1Ref = useRef(null);
+  const lRef = useRef(null);
+  const i2Ref = useRef(null);
+  const oTopArcRef = useRef(null);
+  const oBotArcRef = useRef(null);
+  const cArcRef = useRef(null);
+  const oEndArcRef = useRef(null);
   const eyesRef = useRef(null);
-  const oEndBodyRef = useRef(null);
-  const oEndExactRef = useRef(null);
-  const oBotMorphRef = useRef(null);
-  const oBotExactRef = useRef(null);
-  const i1MorphRef = useRef(null);
-  const i1ExactRef = useRef(null);
-  const lMorphRef = useRef(null);
-  const lExactRef = useRef(null);
-  const i2MorphRef = useRef(null);
-  const i2ExactRef = useRef(null);
+  const orangeRef = useRef(null);
+  const blueRef = useRef(null);
+  const pinkRef = useRef(null);
+  const mintRef = useRef(null);
 
   const logo = EXACT_VECTORS.mainLogo;
   const byId = Object.fromEntries(logo.paths.map((p) => [p.id, p]));
-  const oTop = EXACT_VECTORS.mainLogoSeparateO.oTop;
-  const oBot = EXACT_VECTORS.mainLogoSeparateO.oBot;
+
+  // Exact mask circle circumferences
+  const C_OTOP = 2 * Math.PI * 28;
+  const C_OBOT = 2 * Math.PI * 32;
+  const C_C = 2 * Math.PI * 35;
+  const C_OEND = 2 * Math.PI * 32;
 
   useEffect(() => {
     timersRef.current.forEach(clearTimeout);
@@ -242,7 +57,6 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
 
     if (!active) {
       setPhase('idle');
-      setShowImpact(false);
       return;
     }
 
@@ -251,288 +65,122 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
       timersRef.current.push(id);
     };
 
-    setPhase('morphing');
-    setShowImpact(false);
+    setPhase('animating');
 
-    // Synced SFX choreography for every shape morph + ball personality
-    schedule(() => audioEngine.playSfx('letterArrow', 0.9), 40);    // i1 diamond dart
-    schedule(() => audioEngine.playSfx('letterArrow', 1.02), 160);  // l whip beam
-    schedule(() => audioEngine.playSfx('letterSpin', 0.94), 250);   // oTop ribbon curl
-    schedule(() => audioEngine.playSfx('letterSpin', 1.06), 340);   // oBot star-to-ring
-    schedule(() => audioEngine.playSfx('letterArrow', 1.28), 360);  // c straight arrow launch!
-    schedule(() => audioEngine.playSfx('letterSpin', 1.2), 680);    // c wave-curl snap!
-    schedule(() => audioEngine.playSfx('letterArrow', 1.14), 560);  // i2 dart flip
-    schedule(() => audioEngine.playSfx('letterSpin', 1.16), 630);   // oEnd ribbon curl
+    // Crisp synced SFX matching the clean one-way choreography
+    schedule(() => audioEngine.playSfx('letterArrow', 0.94), 30);
+    schedule(() => audioEngine.playSfx('letterArrow', 1.04), 100);
+    schedule(() => audioEngine.playSfx('letterSpin', 0.96), 170);
+    schedule(() => audioEngine.playSfx('letterSpin', 1.04), 260);
+    schedule(() => audioEngine.playSfx('letterArrow', 1.2), 340);
+    schedule(() => audioEngine.playSfx('letterArrow', 1.12), 460);
+    schedule(() => audioEngine.playSfx('letterSpin', 1.16), 530);
 
-    schedule(() => {
-      setPhase('balls');
-      audioEngine.playSfx('ballOrange');
-    }, 1180);
-    schedule(() => audioEngine.playSfx('ballPink'), 1400);
-    schedule(() => audioEngine.playSfx('ballBlue'), 1620);
-    schedule(() => audioEngine.playSfx('ballMint'), 1860);
+    schedule(() => audioEngine.playSfx('ballOrange'), 930);
+    schedule(() => audioEngine.playSfx('ballBlue'), 1070);
+    schedule(() => audioEngine.playSfx('ballPink'), 1210);
+    schedule(() => audioEngine.playSfx('ballMint'), 1350);
 
-    schedule(() => {
-      setPhase('lock');
-      setShowImpact(true);
-      audioEngine.playSfx('introFanfare');
-    }, 2300);
-
-    schedule(() => setShowImpact(false), 2900);
+    schedule(() => audioEngine.playSfx('introFanfare'), 1820);
 
     schedule(() => {
       setPhase('settled');
       if (typeof onAssembled === 'function') onAssembled();
-    }, 2960);
+    }, 2150);
 
-    // 60fps parametric SVG morph engine (runs 0ms -> 1220ms)
     const startTime = performance.now();
 
     const frame = (now) => {
       const elapsed = now - startTime;
 
-      // 1. i1 — spinning diamond soaring in from top-left -> vertical serifed bar -> exact PDF path
-      {
-        const u = clamp01((elapsed - 20) / 560);
-        const e = easeOutCubic(u);
-        const handoff = clamp01((u - 0.72) / 0.28);
-        if (i1MorphRef.current) {
-          if (u >= 1) {
-            i1MorphRef.current.style.opacity = '0';
-          } else {
-            const x = lerp(-68, byId[164].cx, e);
-            const y = lerp(-40, byId[164].cy + 8, e);
-            const rot = lerp(-165, 0, easeInOutCubic(u));
-            const diamondMix = 1 - easeOutCubic(clamp01(u * 1.35));
-            const serifMix = easeOutCubic(clamp01((u - 0.45) / 0.45));
-            const w = lerp(26, 17, e);
-            const h = lerp(26, 68, easeOutCubic(clamp01((u - 0.1) / 0.75)));
-            i1MorphRef.current.setAttribute('d', buildBarMorphPath(0, 0, w, h, diamondMix, serifMix));
-            i1MorphRef.current.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rot.toFixed(1)})`);
-            i1MorphRef.current.style.opacity = (u < 0.04 ? u / 0.04 : 1 - handoff).toFixed(3);
-          }
-        }
-        if (i1ExactRef.current) {
-          i1ExactRef.current.style.opacity = handoff.toFixed(3);
-        }
+      // 1. i1 — crisp upward slide out of clip-i1 (0 -> 440ms)
+      if (i1Ref.current) {
+        const e = easeOutExpo((elapsed - 0) / 440);
+        i1Ref.current.setAttribute('transform', `translate(0, ${(82 * (1 - e)).toFixed(2)})`);
       }
 
-      // 2. l — flat horizontal beam flying down from top, whipping 90° and unrolling vertically!
-      {
-        const u = clamp01((elapsed - 120) / 580);
-        const e = easeOutCubic(u);
-        const handoff = clamp01((u - 0.74) / 0.26);
-        if (lMorphRef.current) {
-          if (u >= 1) {
-            lMorphRef.current.style.opacity = '0';
-          } else {
-            const x = lerp(18, byId[157].cx + 1, e);
-            const y = lerp(-56, byId[157].cy, e);
-            const rot = lerp(90, 0, easeInOutCubic(clamp01(u * 1.15)));
-            const diamondMix = Math.max(0, 1 - u * 2.2) * 0.35;
-            const serifMix = easeOutCubic(clamp01((u - 0.5) / 0.42));
-            const w = lerp(14, 17, e);
-            const h = lerp(42, 106, easeOutCubic(clamp01((u - 0.16) / 0.72)));
-            lMorphRef.current.setAttribute('d', buildBarMorphPath(0, 0, w, h, diamondMix, serifMix));
-            lMorphRef.current.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rot.toFixed(1)})`);
-            lMorphRef.current.style.opacity = (u < 0.04 ? u / 0.04 : 1 - handoff).toFixed(3);
-          }
-        }
-        if (lExactRef.current) {
-          lExactRef.current.style.opacity = handoff.toFixed(3);
-        }
+      // 2. l — crisp downward slide out of clip-l (70 -> 520ms)
+      if (lRef.current) {
+        const e = easeOutExpo((elapsed - 70) / 450);
+        lRef.current.setAttribute('transform', `translate(0, ${(-118 * (1 - e)).toFixed(2)})`);
       }
 
-      // 3. oTop — straight wavy ribbon curling smoothly into 360° circle around (127.81, 91.15)!
-      {
-        const u = clamp01((elapsed - 200) / 680);
-        const flyE = easeOutCubic(clamp01(u * 1.15));
-        const curlT = easeInOutCubic(clamp01((u - 0.06) / 0.8));
-        const handoff = clamp01((u - 0.78) / 0.22);
-        if (oTopBodyRef.current) {
-          if (u >= 1) {
-            oTopBodyRef.current.style.opacity = '0';
-          } else {
-            const waveAmp = 14 * (1 - curlT) * Math.sin(clamp01(u * 1.1) * Math.PI);
-            const { d } = sampleCurlingRibbon({
-              cx: oTop.cx,
-              cy: oTop.cy,
-              radius: 31.3,
-              arcSpanRad: Math.PI * 2.02,
-              endAngleRad: -Math.PI * 0.2,
-              length: 196,
-              waveAmp,
-              waveCycles: 1.7,
-              wavePhase: elapsed * 0.018,
-              startOffsetX: lerp(-195, 0, flyE),
-              startOffsetY: lerp(-72, 0, flyE),
-              curlT,
-              segments: 38,
-              sweepDir: 1,
-            });
-            oTopBodyRef.current.setAttribute('d', d);
-            oTopBodyRef.current.style.opacity = (u < 0.04 ? u / 0.04 : 1 - handoff).toFixed(3);
-          }
-        }
-        if (oTopExactRef.current) {
-          oTopExactRef.current.style.opacity = handoff.toFixed(3);
-        }
-        // Upper 'o' eyes double-blink awake right after oTop completes its loop!
-        if (eyesRef.current) {
-          const eu = clamp01((elapsed - 820) / 420);
-          if (eu <= 0) {
-            eyesRef.current.style.opacity = '0';
-          } else {
-            let sy = 1;
-            if (eu < 0.22) sy = eu / 0.22;
-            else if (eu < 0.38) sy = lerp(1, 0.08, (eu - 0.22) / 0.16);
-            else if (eu < 0.56) sy = lerp(0.08, 1, (eu - 0.38) / 0.18);
-            else if (eu < 0.72) sy = lerp(1, 0.1, (eu - 0.56) / 0.16);
-            else sy = lerp(0.1, 1, (eu - 0.72) / 0.28);
-            const bounce = easeOutCubic(clamp01(eu * 2.4));
-            eyesRef.current.style.opacity = clamp01(eu * 4).toFixed(3);
-            eyesRef.current.style.transform = `scale(${bounce.toFixed(3)}, ${(sy * bounce).toFixed(3)})`;
-          }
-        }
+      // 3. oo (exact PDF 158) — upper & lower smooth circular mask sweeps
+      if (oTopArcRef.current) {
+        const e = easeOutExpo((elapsed - 150) / 490);
+        oTopArcRef.current.setAttribute('stroke-dashoffset', (C_OTOP * (1 - e)).toFixed(2));
+      }
+      if (oBotArcRef.current) {
+        const e = easeOutExpo((elapsed - 240) / 500);
+        oBotArcRef.current.setAttribute('stroke-dashoffset', (C_OBOT * (1 - e)).toFixed(2));
       }
 
-      // 4. oBot — spinning 4-point star sweeping up from bottom & inflating into lower 'o'!
-      {
-        const u = clamp01((elapsed - 280) / 620);
-        const e = easeOutCubic(u);
-        const handoff = clamp01((u - 0.76) / 0.24);
-        if (oBotMorphRef.current) {
-          if (u >= 1) {
-            oBotMorphRef.current.style.opacity = '0';
-          } else {
-            const x = lerp(65, oBot.cx, e);
-            const y = lerp(248, oBot.cy, e);
-            const rot = lerp(220, 0, easeInOutCubic(u));
-            const morphT = easeInOutCubic(clamp01((u - 0.12) / 0.74));
-            oBotMorphRef.current.setAttribute(
-              'd',
-              buildStarToRingPath(0, 0, lerp(28, 39.6, morphT), 16.6, morphT, rot * (Math.PI / 180))
-            );
-            oBotMorphRef.current.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
-            oBotMorphRef.current.style.opacity = (u < 0.04 ? u / 0.04 : 1 - handoff).toFixed(3);
-          }
-        }
-        if (oBotExactRef.current) {
-          oBotExactRef.current.style.opacity = handoff.toFixed(3);
-        }
+      // 4. c (exact PDF 163) — one smooth continuous clockwise sweep straight through its arrowhead
+      if (cArcRef.current) {
+        const e = easeOutExpo((elapsed - 320) / 560);
+        cArcRef.current.setAttribute('stroke-dashoffset', (C_C * (1 - e)).toFixed(2));
       }
 
-      // 5. SIGNATURE 'c' — straight arrow flying from TOP-RIGHT, wave-curling into exact 'c'!
-      {
-        const u = clamp01((elapsed - 320) / 800);
-        const flyE = easeOutCubic(clamp01(u * 1.18));
-        // Hold straight briefly while flying in (0..0.14), then smoothly wave-curl into the exact C arc!
-        const curlT = easeInOutCubic(clamp01((u - 0.14) / 0.72));
-        const handoff = clamp01((u - 0.80) / 0.20);
-        if (cBodyRef.current && cHeadRef.current) {
-          if (u >= 1) {
-            cBodyRef.current.style.opacity = '0';
-            cHeadRef.current.style.opacity = '0';
-          } else {
-            const waveAmp = 18 * Math.sin(clamp01((u - 0.05) / 0.88) * Math.PI) * (1 - curlT * 0.82);
-            // Traces backward CCW from top-right (-35.5°) -> top -> left -> bottom -> bottom-right (+32°)
-            const { d, tip } = sampleCurlingRibbon({
-              cx: byId[163].cx,
-              cy: byId[163].cy,
-              radius: 29.8,
-              arcSpanRad: Math.PI * 1.62,
-              endAngleRad: -0.62,
-              length: 152,
-              waveAmp,
-              waveCycles: 1.85,
-              wavePhase: -elapsed * 0.024,
-              startOffsetX: lerp(215, 0, flyE),
-              startOffsetY: lerp(-165, 0, flyE),
-              curlT,
-              segments: 40,
-              sweepDir: 1,
-            });
-            const vis = u < 0.03 ? u / 0.03 : 1 - handoff;
-            cBodyRef.current.setAttribute('d', d);
-            cBodyRef.current.setAttribute('stroke-width', lerp(12, 18.2, curlT).toFixed(2));
-            cBodyRef.current.style.opacity = vis.toFixed(3);
-
-            // Big crisp arrowhead during straight flight, smoothly tucking into the 'c' opening!
-            const headSize = lerp(30, 0, easeInOutCubic(clamp01((u - 0.58) / 0.34)));
-            cHeadRef.current.setAttribute('d', buildArrowHeadPath(tip, headSize, 0.72));
-            cHeadRef.current.style.opacity = (vis * (headSize > 1 ? 1 : 0)).toFixed(3);
-          }
-        }
-        if (cExactRef.current) {
-          cExactRef.current.style.opacity = handoff.toFixed(3);
-          const popScale = u >= 1 ? 1 : lerp(1.07, 1, handoff);
-          cExactRef.current.style.transform = `scale(${popScale.toFixed(3)})`;
-        }
+      // 5. i2 — crisp upward slide out of clip-i2 (430 -> 840ms)
+      if (i2Ref.current) {
+        const e = easeOutExpo((elapsed - 430) / 410);
+        i2Ref.current.setAttribute('transform', `translate(0, ${(82 * (1 - e)).toFixed(2)})`);
       }
 
-      // 6. i2 — sleek horizontal dart shooting from mid-right & flipping upright into 'i'!
-      {
-        const u = clamp01((elapsed - 470) / 560);
-        const e = easeOutCubic(u);
-        const handoff = clamp01((u - 0.74) / 0.26);
-        if (i2MorphRef.current) {
-          if (u >= 1) {
-            i2MorphRef.current.style.opacity = '0';
-          } else {
-            const x = lerp(455, byId[165].cx, e);
-            const y = lerp(112, byId[165].cy + 6, e);
-            const rot = lerp(-92, 0, easeInOutCubic(u));
-            const diamondMix = Math.max(0, 1 - u * 1.9) * 0.55;
-            const serifMix = easeOutCubic(clamp01((u - 0.48) / 0.42));
-            const w = lerp(22, 17, e);
-            const h = lerp(34, 68, easeOutCubic(clamp01((u - 0.1) / 0.72)));
-            i2MorphRef.current.setAttribute('d', buildBarMorphPath(0, 0, w, h, diamondMix, serifMix));
-            i2MorphRef.current.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rot.toFixed(1)})`);
-            i2MorphRef.current.style.opacity = (u < 0.04 ? u / 0.04 : 1 - handoff).toFixed(3);
-          }
-        }
-        if (i2ExactRef.current) {
-          i2ExactRef.current.style.opacity = handoff.toFixed(3);
-        }
+      // 6. oEnd (exact PDF 159) — smooth circular mask sweep
+      if (oEndArcRef.current) {
+        const e = easeOutExpo((elapsed - 500) / 480);
+        oEndArcRef.current.setAttribute('stroke-dashoffset', (C_OEND * (1 - e)).toFixed(2));
       }
 
-      // 7. oEnd — straight wavy ribbon flying from bottom-right & curling into closing 'o'!
-      {
-        const u = clamp01((elapsed - 520) / 640);
-        const flyE = easeOutCubic(clamp01(u * 1.15));
-        const curlT = easeInOutCubic(clamp01((u - 0.08) / 0.78));
-        const handoff = clamp01((u - 0.78) / 0.22);
-        if (oEndBodyRef.current) {
-          if (u >= 1) {
-            oEndBodyRef.current.style.opacity = '0';
-          } else {
-            const waveAmp = 14 * (1 - curlT) * Math.sin(clamp01(u * 1.1) * Math.PI);
-            const { d } = sampleCurlingRibbon({
-              cx: byId[159].cx,
-              cy: byId[159].cy,
-              radius: 31.3,
-              arcSpanRad: Math.PI * 2.02,
-              endAngleRad: -Math.PI * 0.25,
-              length: 196,
-              waveAmp,
-              waveCycles: 1.6,
-              wavePhase: elapsed * 0.02,
-              startOffsetX: lerp(150, 0, flyE),
-              startOffsetY: lerp(110, 0, flyE),
-              curlT,
-              segments: 38,
-              sweepDir: -1,
-            });
-            oEndBodyRef.current.setAttribute('d', d);
-            oEndBodyRef.current.style.opacity = (u < 0.04 ? u / 0.04 : 1 - handoff).toFixed(3);
-          }
-        }
-        if (oEndExactRef.current) {
-          oEndExactRef.current.style.opacity = handoff.toFixed(3);
-        }
+      // 7. Upper o eyes — pure scale(0 -> 1), zero opacity fade!
+      if (eyesRef.current) {
+        const e = easeOutExpo((elapsed - 640) / 260);
+        eyesRef.current.setAttribute(
+          'transform',
+          `translate(131, 88) scale(${e.toFixed(4)}) translate(-131, -88)`
+        );
       }
 
-      if (elapsed < 1260) {
+      // 8. Four exact colored balls — smooth one-way slide + scale(0 -> 1), zero fade, zero wobble!
+      if (orangeRef.current) {
+        const e = easeOutExpo((elapsed - 920) / 420);
+        const cx = byId[166].cx;
+        const cy = byId[166].cy;
+        orangeRef.current.setAttribute(
+          'transform',
+          `translate(${cx}, ${cy + -72 * (1 - e)}) scale(${e.toFixed(4)}) translate(${-cx}, ${-cy})`
+        );
+      }
+      if (blueRef.current) {
+        const e = easeOutExpo((elapsed - 1060) / 420);
+        const cx = byId[160].cx;
+        const cy = byId[160].cy;
+        blueRef.current.setAttribute(
+          'transform',
+          `translate(${cx}, ${cy + 72 * (1 - e)}) scale(${e.toFixed(4)}) translate(${-cx}, ${-cy})`
+        );
+      }
+      if (pinkRef.current) {
+        const e = easeOutExpo((elapsed - 1200) / 420);
+        const cx = byId[167].cx;
+        const cy = byId[167].cy;
+        pinkRef.current.setAttribute(
+          'transform',
+          `translate(${cx}, ${cy + -72 * (1 - e)}) scale(${e.toFixed(4)}) translate(${-cx}, ${-cy})`
+        );
+      }
+      if (mintRef.current) {
+        const e = easeOutExpo((elapsed - 1340) / 420);
+        const cx = byId[156].cx;
+        const cy = byId[156].cy;
+        mintRef.current.setAttribute(
+          'transform',
+          `translate(${cx + 72 * (1 - e)}, ${cy}) scale(${e.toFixed(4)}) translate(${-cx}, ${-cy})`
+        );
+      }
+
+      if (elapsed < 1860) {
         rafRef.current = requestAnimationFrame(frame);
       }
     };
@@ -546,219 +194,178 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
     };
   }, [active, replayKey]);
 
-  const showBalls = phase === 'balls' || phase === 'lock' || phase === 'settled';
-  const isLocked = phase === 'lock' || phase === 'settled';
+  const isSettled = phase === 'settled';
+  const isIdle = phase === 'idle';
 
   return (
-    <div className={`logo-stage ${phase === 'settled' ? 'logo-stage--settled' : ''}`}>
-      {showImpact && (
-        <>
-          <div className="impact-ring" aria-hidden="true" />
-          <div className="impact-ring impact-ring--accent" aria-hidden="true" />
-        </>
-      )}
-
+    <div className={`logo-stage ${isSettled ? 'logo-stage--settled' : ''}`}>
       <svg
+        key={replayKey}
         viewBox={logo.viewBox}
         className="logo-svg"
         role="img"
         aria-label="ilo ocio"
         style={{ overflow: 'visible' }}
       >
+        <defs>
+          <clipPath id="clip-i1" clipPathUnits="userSpaceOnUse">
+            <rect x="0" y="45" width="58" height="78" />
+          </clipPath>
+          <clipPath id="clip-l" clipPathUnits="userSpaceOnUse">
+            <rect x="46" y="8" width="56" height="116" />
+          </clipPath>
+          <clipPath id="clip-i2" clipPathUnits="userSpaceOnUse">
+            <rect x="242" y="108" width="52" height="80" />
+          </clipPath>
+          <clipPath id="clip-oo-top" clipPathUnits="userSpaceOnUse">
+            <rect x="80" y="44" width="96" height="70" />
+          </clipPath>
+          <clipPath id="clip-oo-bot" clipPathUnits="userSpaceOnUse">
+            <rect x="80" y="111" width="96" height="82" />
+          </clipPath>
+
+          <mask id="mask-oo" maskUnits="userSpaceOnUse" x="76" y="40" width="104" height="156">
+            <rect x="76" y="40" width="104" height="156" fill="#000000" />
+            <g clipPath="url(#clip-oo-top)">
+              <circle
+                ref={oTopArcRef}
+                cx="127.81"
+                cy="84.98"
+                r="28"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="22"
+                strokeLinecap="butt"
+                strokeDasharray={C_OTOP}
+                strokeDashoffset={C_OTOP}
+                transform="rotate(-90 127.81 84.98)"
+              />
+            </g>
+            <g clipPath="url(#clip-oo-bot)">
+              <circle
+                ref={oBotArcRef}
+                cx="127.81"
+                cy="146.09"
+                r="32"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="24"
+                strokeLinecap="butt"
+                strokeDasharray={C_OBOT}
+                strokeDashoffset={C_OBOT}
+                transform="rotate(-90 127.81 146.09)"
+              />
+            </g>
+          </mask>
+
+          <mask id="mask-c" maskUnits="userSpaceOnUse" x="155" y="88" width="108" height="114">
+            <rect x="155" y="88" width="108" height="114" fill="#000000" />
+            <circle
+              ref={cArcRef}
+              cx="209.68"
+              cy="144.15"
+              r="35"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="46"
+              strokeLinecap="butt"
+              strokeDasharray={C_C}
+              strokeDashoffset={C_C}
+              transform="rotate(42 209.68 144.15)"
+            />
+          </mask>
+
+          <mask id="mask-oend" maskUnits="userSpaceOnUse" x="276" y="96" width="98" height="98">
+            <rect x="276" y="96" width="98" height="98" fill="#000000" />
+            <circle
+              ref={oEndArcRef}
+              cx="324.88"
+              cy="146.09"
+              r="32"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="24"
+              strokeLinecap="butt"
+              strokeDasharray={C_OEND}
+              strokeDashoffset={C_OEND}
+              transform="rotate(-90 324.88 146.09)"
+            />
+          </mask>
+        </defs>
+
         <style>{`
-          /* 4 exact colored balls with individual personalities */
-          .ex-orange {
-            transform-origin: ${byId[166].cx}px ${byId[166].cy}px;
-            opacity: 0;
-          }
-          .ex-orange.go {
-            animation: exOrange 0.56s cubic-bezier(0.34, 1.75, 0.64, 1) forwards;
-          }
-          @keyframes exOrange {
-            0%   { opacity: 0; transform: translate(-180px, 35px) scale(1.25, 0.65) rotate(-32deg); }
-            48%  { opacity: 1; transform: translate(16px, -22px) scale(0.86, 1.18) rotate(12deg); }
-            72%  { opacity: 1; transform: translate(-6px, 9px) scale(1.14, 0.86) rotate(-6deg); }
-            100% { opacity: 1; transform: translate(0, 0) scale(1, 1) rotate(0deg); }
-          }
-
-          .ex-pink {
-            transform-origin: ${byId[167].cx}px ${byId[167].cy}px;
-            opacity: 0;
-          }
-          .ex-pink.go {
-            animation: exPink 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards;
-          }
-          @keyframes exPink {
-            0%   { opacity: 0; transform: translate(-50px, -140px) rotate(-200deg) scale(0.45); }
-            55%  { opacity: 1; transform: translate(8px, -14px) rotate(16deg) scale(1.14); }
-            80%  { opacity: 1; transform: translate(-3px, 5px) rotate(-5deg) scale(0.96); }
-            100% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
-          }
-
-          .ex-blue {
-            transform-origin: ${byId[160].cx}px ${byId[160].cy}px;
-            opacity: 0;
-          }
-          .ex-blue.go {
-            animation: exBlue 0.64s ease-out 0.44s forwards;
-          }
-          @keyframes exBlue {
-            0%   { opacity: 0; transform: translate(0, -170px) scale(0.82, 1.24); }
-            42%  { opacity: 1; transform: translate(0, 12px) scale(1.32, 0.68); }
-            66%  { opacity: 1; transform: translate(0, -12px) scale(0.9, 1.12); }
-            84%  { opacity: 1; transform: translate(0, 4px) scale(1.06, 0.94); }
-            100% { opacity: 1; transform: translate(0, 0) scale(1, 1); }
-          }
-
-          .ex-mint {
-            transform-origin: ${byId[156].cx}px ${byId[156].cy}px;
-            opacity: 0;
-          }
-          .ex-mint.go {
-            animation: exMint 0.72s ease-in-out 0.68s forwards;
-          }
-          @keyframes exMint {
-            0%   { opacity: 0; transform: translate(80px, 100px) scale(0.5); }
-            24%  { opacity: 1; transform: translate(54px, 76px) scale(0.94); }
-            40%  { opacity: 1; transform: translate(38px, 86px) scale(1.08, 0.92); }
-            58%  { opacity: 1; transform: translate(18px, 50px) scale(0.92, 1.08); }
-            78%  { opacity: 1; transform: translate(-2px, -8px) scale(1.1, 0.9); }
-            100% { opacity: 1; transform: translate(0, 0) scale(1, 1); }
-          }
-
-          .ex-all {
-            transform-origin: 188px 100px;
-          }
-          .ex-all.locked {
-            animation: exLock 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
-          }
-          @keyframes exLock {
-            0%   { transform: scale(1); }
-            35%  { transform: scale(1.08, 0.93); }
-            70%  { transform: scale(0.97, 1.03); }
-            100% { transform: scale(1); }
-          }
-
-          .ex-bob-1 { animation: exBob 2.3s ease-in-out infinite; transform-origin: ${byId[166].cx}px ${byId[166].cy}px; }
-          .ex-bob-2 { animation: exBob 2.9s ease-in-out 0.4s infinite; transform-origin: ${byId[167].cx}px ${byId[167].cy}px; }
-          .ex-bob-3 { animation: exBob 3.4s ease-in-out 0.8s infinite; transform-origin: ${byId[160].cx}px ${byId[160].cy}px; }
-          .ex-bob-4 { animation: exBob 2.7s ease-in-out 1.1s infinite; transform-origin: ${byId[156].cx}px ${byId[156].cy}px; }
+          .ex-bob-1 { animation: exBob 2.6s ease-in-out infinite; transform-origin: ${byId[166].cx}px ${byId[166].cy}px; }
+          .ex-bob-2 { animation: exBob 3.1s ease-in-out 0.4s infinite; transform-origin: ${byId[167].cx}px ${byId[167].cy}px; }
+          .ex-bob-3 { animation: exBob 3.5s ease-in-out 0.8s infinite; transform-origin: ${byId[160].cx}px ${byId[160].cy}px; }
+          .ex-bob-4 { animation: exBob 2.9s ease-in-out 1.1s infinite; transform-origin: ${byId[156].cx}px ${byId[156].cy}px; }
           @keyframes exBob {
             0%, 100% { transform: translateY(0); }
-            50%      { transform: translateY(-2.8px); }
+            50%      { transform: translateY(-2.4px); }
           }
         `}</style>
 
-        <g className={`ex-all ${isLocked ? 'locked' : ''}`}>
-          {/* Parametric morph layer — hidden automatically once each letter locks into its exact PDF shape! */}
-          {!isLocked && (
-            <g aria-hidden="true">
-              <path ref={i1MorphRef} fill="#000000" style={{ opacity: 0 }} />
-              <path ref={lMorphRef} fill="#000000" style={{ opacity: 0 }} />
-              <path
-                ref={oTopBodyRef}
-                fill="none"
-                stroke="#000000"
-                strokeWidth="16.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ opacity: 0 }}
-              />
-              <path ref={oBotMorphRef} fill="#000000" fillRule="evenodd" style={{ opacity: 0 }} />
-              <path
-                ref={cBodyRef}
-                fill="none"
-                stroke="#000000"
-                strokeWidth="16"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ opacity: 0 }}
-              />
-              <path ref={cHeadRef} fill="#000000" style={{ opacity: 0 }} />
-              <path ref={i2MorphRef} fill="#000000" style={{ opacity: 0 }} />
-              <path
-                ref={oEndBodyRef}
-                fill="none"
-                stroke="#000000"
-                strokeWidth="16.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ opacity: 0 }}
-              />
-            </g>
-          )}
-
-          {/* 100% EXACT PDF letter paths (faded in seamlessly on exact silhouette match during handoff!) */}
-          <path ref={i1ExactRef} d={byId[164].d} fill="#000000" fillRule="evenodd" style={{ opacity: isLocked ? 1 : 0 }} />
-          <path ref={lExactRef} d={byId[157].d} fill="#000000" fillRule="evenodd" style={{ opacity: isLocked ? 1 : 0 }} />
-
-          {!isLocked ? (
-            <>
-              <path ref={oTopExactRef} d={oTop.d} fill="#000000" fillRule="evenodd" style={{ opacity: 0 }} />
-              <path ref={oBotExactRef} d={oBot.d} fill="#000000" fillRule="evenodd" style={{ opacity: 0 }} />
-            </>
-          ) : (
+        {isSettled ? (
+          /* Pure raw exact PDF vectors with zero mask overhead once settled */
+          <g>
+            <path d={byId[164].d} fill="#000000" fillRule="evenodd" />
+            <path d={byId[157].d} fill="#000000" fillRule="evenodd" />
             <path d={byId[158].d} fill="#000000" fillRule="evenodd" />
-          )}
-
-          <g
-            ref={eyesRef}
-            style={{
-              transformOrigin: '131px 88px',
-              opacity: isLocked ? 1 : 0,
-            }}
-          >
             <path d={byId[161].d} fill="#000000" />
             <path d={byId[162].d} fill="#000000" />
+            <path d={byId[163].d} fill="#000000" fillRule="evenodd" />
+            <path d={byId[165].d} fill="#000000" fillRule="evenodd" />
+            <path d={byId[159].d} fill="#000000" fillRule="evenodd" />
+            <g className="ex-bob-1"><path d={byId[166].d} fill="#F5831F" /></g>
+            <g className="ex-bob-2"><path d={byId[167].d} fill="#EF477A" /></g>
+            <g className="ex-bob-3"><path d={byId[160].d} fill="#4F66B0" /></g>
+            <g className="ex-bob-4"><path d={byId[156].d} fill="#7AC79B" /></g>
           </g>
+        ) : !isIdle ? (
+          /* Clean one-way ZERO-fade geometric reveals directly on Win Kim's exact PDF paths */
+          <g>
+            <g clipPath="url(#clip-i1)">
+              <path ref={i1Ref} d={byId[164].d} fill="#000000" fillRule="evenodd" transform="translate(0, 82)" />
+            </g>
+            <g clipPath="url(#clip-l)">
+              <path ref={lRef} d={byId[157].d} fill="#000000" fillRule="evenodd" transform="translate(0, -118)" />
+            </g>
+            <path d={byId[158].d} fill="#000000" fillRule="evenodd" mask="url(#mask-oo)" />
+            <g ref={eyesRef} transform="translate(131, 88) scale(0) translate(-131, -88)">
+              <path d={byId[161].d} fill="#000000" />
+              <path d={byId[162].d} fill="#000000" />
+            </g>
+            <path d={byId[163].d} fill="#000000" fillRule="evenodd" mask="url(#mask-c)" />
+            <g clipPath="url(#clip-i2)">
+              <path ref={i2Ref} d={byId[165].d} fill="#000000" fillRule="evenodd" transform="translate(0, 82)" />
+            </g>
+            <path d={byId[159].d} fill="#000000" fillRule="evenodd" mask="url(#mask-oend)" />
 
-          <path
-            ref={cExactRef}
-            d={byId[163].d}
-            fill="#000000"
-            fillRule="evenodd"
-            style={{
-              transformOrigin: `${byId[163].cx}px ${byId[163].cy}px`,
-              opacity: isLocked ? 1 : 0,
-            }}
-          />
-          <path ref={i2ExactRef} d={byId[165].d} fill="#000000" fillRule="evenodd" style={{ opacity: isLocked ? 1 : 0 }} />
-          <path ref={oEndExactRef} d={byId[159].d} fill="#000000" fillRule="evenodd" style={{ opacity: isLocked ? 1 : 0 }} />
-
-          {/* 4 EXACT colored balls with individual personalities! */}
-          <g className={phase === 'settled' ? 'ex-bob-1' : ''}>
-            <g className={`ex-orange ${showBalls ? 'go' : ''}`}>
-              <path d={byId[166].d} fill="#F5831F" />
-            </g>
+            <path
+              ref={orangeRef}
+              d={byId[166].d}
+              fill="#F5831F"
+              transform={`translate(${byId[166].cx}, ${byId[166].cy - 72}) scale(0) translate(${-byId[166].cx}, ${-byId[166].cy})`}
+            />
+            <path
+              ref={blueRef}
+              d={byId[160].d}
+              fill="#4F66B0"
+              transform={`translate(${byId[160].cx}, ${byId[160].cy + 72}) scale(0) translate(${-byId[160].cx}, ${-byId[160].cy})`}
+            />
+            <path
+              ref={pinkRef}
+              d={byId[167].d}
+              fill="#EF477A"
+              transform={`translate(${byId[167].cx}, ${byId[167].cy - 72}) scale(0) translate(${-byId[167].cx}, ${-byId[167].cy})`}
+            />
+            <path
+              ref={mintRef}
+              d={byId[156].d}
+              fill="#7AC79B"
+              transform={`translate(${byId[156].cx + 72}, ${byId[156].cy}) scale(0) translate(${-byId[156].cx}, ${-byId[156].cy})`}
+            />
           </g>
-          <g className={phase === 'settled' ? 'ex-bob-2' : ''}>
-            <g className={`ex-pink ${showBalls ? 'go' : ''}`}>
-              <path d={byId[167].d} fill="#EF477A" />
-            </g>
-          </g>
-          <g className={phase === 'settled' ? 'ex-bob-3' : ''}>
-            <g className={`ex-blue ${showBalls ? 'go' : ''}`}>
-              <path d={byId[160].d} fill="#4F66B0" />
-            </g>
-          </g>
-          <g className={phase === 'settled' ? 'ex-bob-4' : ''}>
-            <g className={`ex-mint ${showBalls ? 'go' : ''}`}>
-              <path d={byId[156].d} fill="#7AC79B" />
-            </g>
-          </g>
-        </g>
-
-        {/* Spider-Verse comic impact bursts on lock-in! */}
-        {showImpact && (
-          <g strokeLinecap="round">
-            <line x1="12" y1="18" x2="-14" y2="0" stroke="#000000" strokeWidth="4.2" />
-            <line x1="48" y1="10" x2="38" y2="-14" stroke="#F5831F" strokeWidth="4" />
-            <line x1="358" y1="92" x2="384" y2="76" stroke="#EF477A" strokeWidth="4" />
-            <line x1="370" y1="126" x2="398" y2="120" stroke="#000000" strokeWidth="4.2" />
-            <line x1="88" y1="184" x2="68" y2="206" stroke="#4F66B0" strokeWidth="4" />
-            <line x1="210" y1="188" x2="218" y2="214" stroke="#7AC79B" strokeWidth="4" />
-          </g>
-        )}
+        ) : null}
       </svg>
     </div>
   );

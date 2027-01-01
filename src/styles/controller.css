@@ -1,4 +1,8 @@
-/* --- Phone Controller (strictly portrait-friendly Mac-trackpad UI) --- */
+/* --- Phone Controller: Sleek Matte Space Black / Anodized Graphite Hardware UI --- */
+.app-stage--controller {
+  background: #0D0F14;
+}
+
 .ctrl-root {
   position: fixed;
   inset: 0;
@@ -10,7 +14,10 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  background: #F7F5EE;
+  color: #F3F5F9;
+  background-color: #0D0F14;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 20px 20px;
   z-index: 10;
 }
 
@@ -21,50 +28,50 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px 20px;
+  padding: 24px 18px;
   position: relative;
   z-index: 5;
 }
 
 .ctrl-join-card {
   width: 100%;
-  max-width: 390px;
-  background-color: rgba(255, 253, 248, 0.96);
-  background-image: radial-gradient(rgba(0, 0, 0, 0.032) 1px, transparent 1px);
-  background-size: 12px 12px;
-  border: var(--border-thick);
-  border-radius: var(--r-xl);
-  box-shadow: 7px 11px 0 #000000, -4px -3px 0 rgba(245, 131, 31, 0.42), 0 24px 48px rgba(0, 0, 0, 0.2);
-  padding: 28px 22px 24px;
+  max-width: 380px;
+  background: #151821;
+  border: 1.5px solid #2A3040;
+  border-radius: 14px;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  padding: 28px 22px 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  animation: modalPop 0.36s var(--ease-spring) forwards;
+  animation: modalPop 0.28s var(--ease-apple) forwards;
 }
 
 .ctrl-join-mascot {
-  width: 78px;
-  height: 78px;
-  margin-bottom: -4px;
+  width: 58px;
+  height: 58px;
+  opacity: 0.94;
 }
 
 .ctrl-join-title {
   font-family: var(--font-display);
-  font-size: 1.85rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 1.7rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: #F3F5F9;
 }
 
 .ctrl-join-room {
   padding: 5px 14px;
-  border-radius: var(--r-pill);
-  background: #000000;
-  color: #FFFFFF;
+  border-radius: 8px;
+  background: #0A0C10;
+  border: 1px solid #2D3446;
+  color: #C7CFDF;
   font-family: var(--font-display);
-  font-size: 0.88rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-size: 0.86rem;
+  font-weight: 400;
+  letter-spacing: 0.18em;
 }
 
 .ctrl-field {
@@ -75,46 +82,76 @@
 }
 
 .ctrl-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8F98AD;
 }
 
 .ctrl-input {
   width: 100%;
-  height: 56px;
-  padding: 0 18px;
-  border-radius: var(--r-md);
-  border: var(--border-med);
-  background: #FFFFFF;
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1.5px solid #2D3446;
+  background: #0B0D12;
+  color: #F3F5F9;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: 1.15rem;
+  font-weight: 400;
   text-align: center;
-  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.06);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ctrl-input::placeholder {
+  color: #4F586E;
+}
+
+.ctrl-input:focus {
+  outline: none;
+  border-color: #7D8CAE;
+  background: #0F1219;
 }
 
 .ctrl-hint {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--ink-soft);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #788298;
   text-align: center;
 }
 
 .ctrl-error {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #FF6B8A;
   text-align: center;
 }
 
 .ctrl-join-btn {
   width: 100%;
-  height: 60px;
-  background: var(--hero-orange);
-  color: #FFFFFF;
-  font-size: 1.28rem;
+  height: 52px;
   margin-top: 4px;
+  border-radius: 10px;
+  background: #F3F5F9;
+  color: #0B0D12;
+  border: 1.5px solid #F3F5F9;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  transition: transform 0.1s ease, background 0.14s ease, opacity 0.14s ease;
+}
+
+.ctrl-join-btn:active:not(:disabled) {
+  transform: scale(0.985);
+  background: #D8DEE9;
+}
+
+.ctrl-join-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Active Trackpad Controller */
@@ -128,17 +165,17 @@
   z-index: 5;
 }
 
-/* Compact Player HUD bar */
+/* Compact Matte Player HUD bar */
 .ctrl-hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.96);
-  border: var(--border-med);
-  border-radius: var(--r-pill);
-  box-shadow: 0 4px 0 #000000;
-  padding: 8px 12px 8px 8px;
+  background: #151821;
+  border: 1.5px solid #282E3E;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  padding: 8px 10px;
 }
 
 .ctrl-player-info {
@@ -150,111 +187,162 @@
 
 .ctrl-num-badge {
   position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 3px solid #000000;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-family: var(--font-num), var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 400;
   flex-shrink: 0;
 }
 
-.ctrl-hud-crown {
-  position: absolute;
-  top: -15px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 22px;
-  height: 18px;
+.ctrl-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #F3F5F9;
 }
 
-.ctrl-name {
+.ctrl-name-text {
   font-family: var(--font-display);
-  font-size: 1.08rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ctrl-crown-status {
-  font-size: 0.74rem;
+.ctrl-inline-crown {
+  width: 17px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.ctrl-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.62rem;
   font-weight: 800;
-  color: var(--crown-dark);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #1E2230;
+  color: #8F98AD;
+  border: 1px solid #30374A;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.ctrl-link-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #6B7489;
+}
+
+.ctrl-link-pill--p2p {
+  background: #0F261D;
+  color: #34D399;
+  border-color: #1F5B42;
+}
+
+.ctrl-link-pill--p2p .ctrl-link-dot {
+  background: #34D399;
+}
+
+.ctrl-crown-status {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #E5B53B;
+  margin-top: 2px;
+  letter-spacing: 0.02em;
 }
 
 .ctrl-give-crown-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 13px;
-  border-radius: var(--r-pill);
-  border: 2.5px solid #000000;
-  background: var(--crown-gold);
-  color: #000000;
-  box-shadow: 0 3px 0 #000000;
-  font-family: var(--font-display);
-  font-size: 0.84rem;
-  font-weight: 700;
+  justify-content: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #E5B53B;
+  background: #1D212D;
+  color: #F7D269;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   flex-shrink: 0;
-  transition: transform 0.14s var(--ease-spring);
+  transition: transform 0.1s ease, background 0.12s ease;
 }
 
 .ctrl-give-crown-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #000000;
+  transform: scale(0.96);
+  background: #272B3A;
 }
 
-/* Status banner (pick color / waiting) */
+/* Status banner strip (full-width subtle matte bar) */
 .ctrl-banner {
-  padding: 8px 14px;
-  border-radius: var(--r-pill);
-  background: rgba(0, 0, 0, 0.85);
-  color: #FFFFFF;
-  font-family: var(--font-display);
-  font-size: 0.88rem;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #141720;
+  border: 1px solid #242A3A;
+  color: #B6BED0;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
   text-align: center;
-  align-self: center;
 }
 
-/* Huge Apple Magic Trackpad Surface! */
+/* Huge Anodized Space Black Magic Trackpad Surface */
 .mac-trackpad {
   flex: 1;
   min-height: 220px;
   position: relative;
-  border-radius: 34px;
-  border: 4px solid #000000;
-  background: linear-gradient(160deg, #FFFFFF 0%, #EFEFF4 55%, #E7E8EF 100%);
+  border-radius: 14px;
+  border: 1.5px solid #2F3649;
+  background: linear-gradient(165deg, #1A1E29 0%, #12151D 55%, #0E1017 100%);
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -8px 22px rgba(0, 0, 0, 0.06),
-    0 8px 0 #000000;
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -10px 26px rgba(0, 0, 0, 0.35),
+    0 12px 30px rgba(0, 0, 0, 0.38);
   overflow: hidden;
   touch-action: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition: box-shadow 0.1s ease, transform 0.1s ease;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .mac-trackpad--pressed {
-  transform: translateY(3px);
+  border-color: #46506B;
   box-shadow:
-    inset 0 4px 14px rgba(0, 0, 0, 0.1),
-    0 4px 0 #000000;
+    inset 0 3px 16px rgba(0, 0, 0, 0.48),
+    0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.mac-trackpad-accent-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  opacity: 0.92;
+  pointer-events: none;
 }
 
 .mac-trackpad-subtle-grid {
   position: absolute;
-  inset: 18px;
-  border-radius: 22px;
-  border: 2px dashed rgba(0, 0, 0, 0.08);
+  inset: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
   pointer-events: none;
 }
 
@@ -262,52 +350,54 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  opacity: 0.34;
+  gap: 10px;
+  opacity: 0.18;
   pointer-events: none;
   text-align: center;
-  padding: 0 20px;
+  padding: 0 22px;
 }
 
 .mac-trackpad-watermark-face {
-  width: 68px;
-  height: 68px;
+  width: 56px;
+  height: 56px;
 }
 
 .mac-trackpad-hint {
-  font-family: var(--font-display);
-  font-size: 0.94rem;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
   font-weight: 700;
-  color: #000000;
+  letter-spacing: 0.03em;
+  color: #E2E7F2;
 }
 
-/* Tactile ripple under thumb */
+/* Precision ring & ripple under thumb */
 .pad-ripple {
   position: absolute;
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 3.5px solid #000000;
+  border: 2px solid #F3F5F9;
   transform: translate(-50%, -50%) scale(0.35);
   pointer-events: none;
-  animation: padRippleAnim 0.4s var(--ease-apple) forwards;
+  animation: padRippleAnim 0.36s var(--ease-apple) forwards;
 }
 
 @keyframes padRippleAnim {
-  0%   { opacity: 0.85; transform: translate(-50%, -50%) scale(0.35); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.9); }
+  0%   { opacity: 0.72; transform: translate(-50%, -50%) scale(0.35); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); }
 }
 
 .pad-finger-dot {
   position: absolute;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  border: 3px solid #000000;
+  border: 2px solid #F3F5F9;
+  background: rgba(255, 255, 255, 0.06);
   transform: translate(-50%, -50%);
   pointer-events: none;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
-  transition: opacity 0.12s ease;
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.1s ease;
 }
 
 /* Bottom tactile click bar & Leader Start button */
@@ -318,41 +408,104 @@
 
 .ctrl-click-pad {
   flex: 1;
-  height: 58px;
-  border-radius: var(--r-lg);
-  border: var(--border-med);
-  background: #FFFFFF;
-  box-shadow: 0 5px 0 #000000;
+  height: 54px;
+  border-radius: 10px;
+  border: 1.5px solid #2F3649;
+  background: #1C202C;
+  color: #F3F5F9;
   font-family: var(--font-display);
-  font-size: 1.08rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  transition: transform 0.08s ease, opacity 0.12s ease, background 0.12s ease;
 }
 
 .ctrl-click-pad:active {
-  transform: translateY(4px);
-  box-shadow: 0 1px 0 #000000;
+  transform: scale(0.98);
+  opacity: 0.88;
 }
 
 .ctrl-start-btn {
-  flex: 1.25;
-  height: 58px;
-  background: var(--hero-orange);
+  flex: 1.15;
+  height: 54px;
+  border-radius: 10px;
+  border: 1.5px solid #F5831F;
+  background: #F5831F;
   color: #FFFFFF;
-  font-size: 1.08rem;
-  border-radius: var(--r-lg);
-  box-shadow: 0 5px 0 #000000;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  transition: transform 0.08s ease, opacity 0.14s ease, background 0.14s ease;
 }
 
-/* Crown Transfer Modal list */
+.ctrl-start-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ctrl-start-btn:disabled {
+  background: #1A1E29;
+  border-color: #2A3040;
+  color: #5C657A;
+  cursor: not-allowed;
+}
+
+/* Dark scoped modal & toast overrides inside Phone Controller */
+.ctrl-root .modal-backdrop {
+  background: rgba(5, 6, 10, 0.72);
+}
+
+.ctrl-root .modal-card {
+  background: #151821;
+  background-image: none;
+  border: 1.5px solid #2A3040;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  color: #F3F5F9;
+}
+
+.ctrl-root .modal-title {
+  color: #F3F5F9;
+}
+
+.ctrl-root .about-text {
+  color: #9AA3B8;
+}
+
+.ctrl-root .icon-close-btn {
+  background: #1E2230;
+  border: 1.5px solid #30374A;
+  box-shadow: none;
+  border-radius: 8px;
+}
+
+.ctrl-root .icon-close-btn svg {
+  stroke: #F3F5F9;
+}
+
+.ctrl-root .icon-close-btn:hover {
+  transform: none;
+  box-shadow: none;
+  background: #282E3F;
+}
+
+.ctrl-root .toast-pill {
+  background: #1B202C;
+  color: #F3F5F9;
+  border: 1px solid #3A4258;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 0.9rem;
+}
+
+/* Crown Transfer Modal list (dark matte) */
 .crown-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin-top: 12px;
 }
 
@@ -361,21 +514,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  border: var(--border-med);
-  background: #FFFFFF;
-  box-shadow: 0 3px 0 #000000;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1.5px solid #2A3040;
+  background: #1C202C;
+  color: #F3F5F9;
   font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.05rem;
-  transition: transform 0.14s var(--ease-spring), background 0.14s ease;
+  font-weight: 400;
+  font-size: 0.98rem;
+  transition: border-color 0.12s ease, background 0.12s ease;
 }
 
 .crown-player-row:hover,
 .crown-player-row:active {
-  background: #FFF6D6;
-  transform: translateY(-2px);
+  background: #252A3A;
+  border-color: #E5B53B;
+}
+
+.ctrl-root .player-chip-num {
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
 }
 
 .crown-confirm-box {
@@ -394,14 +552,25 @@
   width: 100%;
 }
 
+.ctrl-root .pill-btn {
+  border-radius: 10px;
+  border: 1.5px solid #30374A;
+  box-shadow: none;
+}
+
+.ctrl-root .pill-btn:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
 /* --- Portrait Lock / Landscape Guard (never turns sideways!) --- */
 .landscape-guard {
   display: none;
   position: fixed;
   inset: 0;
   z-index: 300;
-  background: #000000;
-  color: #FFFFFF;
+  background: #0A0C10;
+  color: #F3F5F9;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -411,10 +580,10 @@
 }
 
 .landscape-phone-icon {
-  width: 68px;
-  height: 108px;
-  border: 5px solid #FFFFFF;
-  border-radius: 16px;
+  width: 64px;
+  height: 102px;
+  border: 3px solid #F3F5F9;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -429,14 +598,14 @@
 
 .landscape-title {
   font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: 1.4rem;
+  font-weight: 400;
 }
 
 .landscape-sub {
-  color: rgba(255, 255, 255, 0.72);
+  color: #8F98AD;
   font-weight: 600;
-  max-width: 320px;
+  max-width: 300px;
   line-height: 1.45;
 }
 

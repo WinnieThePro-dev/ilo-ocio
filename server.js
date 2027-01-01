@@ -331,7 +331,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true, colorIndex: idx });
   });
 
-  socket.on('player:cursor', ({ x, y, vx = 0, vy = 0, moving = false } = {}) => {
+  socket.on('player:cursor', ({ seq = 0, x, y, vx = 0, vy = 0, moving = false } = {}) => {
     if (role !== 'player' || !joinedRoomCode || !playerId) return;
     const room = rooms.get(joinedRoomCode);
     if (!room) return;
@@ -346,6 +346,7 @@ io.on('connection', (socket) => {
     if (room.hostSocketId) {
       io.volatile.to(room.hostSocketId).emit('cursor:move', {
         playerId,
+        seq: Number(seq) || 0,
         x: cx,
         y: cy,
         vx: Number(vx) || 0,

@@ -27,7 +27,7 @@ export function HomeScreen({
       setButtonsReady(false);
       const bgmTimer = setTimeout(() => {
         audioEngine.startBgm('home');
-      }, 2800);
+      }, 2150);
       return () => clearTimeout(bgmTimer);
     }
   }, [entered, replayKey]);

@@ -99,7 +99,7 @@
 .top-mini-pill {
   height: 40px;
   padding: 0 14px;
-  border-radius: var(--r-pill);
+  border-radius: 10px;
   border: 2.5px solid #000000;
   background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(8px);
@@ -336,7 +336,7 @@
 .setting-icon {
   width: 36px;
   height: 36px;
-  border-radius: 11px;
+  border-radius: 8px;
   border: 2.5px solid #000000;
   display: flex;
   align-items: center;
@@ -349,14 +349,14 @@
   display: inline-flex;
   background: #F0EEF5;
   border: 2.5px solid #000000;
-  border-radius: var(--r-pill);
+  border-radius: 10px;
   padding: 3px;
   gap: 2px;
 }
 
 .lang-opt {
   padding: 7px 14px;
-  border-radius: var(--r-pill);
+  border-radius: 7px;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 0.9rem;
@@ -375,7 +375,7 @@
   gap: 8px;
   padding: 5px 10px 5px 6px;
   min-width: 96px;
-  border-radius: var(--r-pill);
+  border-radius: 10px;
   border: 2.5px solid #000000;
   background: #E4E4EA;
   transition: background 0.2s var(--ease-apple), transform 0.14s var(--ease-spring);
@@ -388,7 +388,7 @@
 .switch-knob {
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: 6px;
   background: #FFFFFF;
   border: 2.5px solid #000000;
   transition: transform 0.24s var(--ease-spring);
@@ -459,7 +459,7 @@
 
 .mode-chip {
   padding: 5px 12px;
-  border-radius: var(--r-pill);
+  border-radius: 8px;
   border: 2px solid #000000;
   font-family: var(--font-display);
   font-size: 0.84rem;
@@ -513,7 +513,7 @@
 
 .feedback-tag {
   padding: 7px 15px;
-  border-radius: var(--r-pill);
+  border-radius: 8px;
   border: 2.5px solid #000000;
   background: #FFFFFF;
   font-family: var(--font-display);

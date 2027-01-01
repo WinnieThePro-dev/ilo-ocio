@@ -30,6 +30,7 @@ function HostApp() {
 
   const [roomState, setRoomState] = useState(null);
   const cursorTargetsRef = useRef({});
+  const lastCursorSeqRef = useRef({});
   const lastClickTimeRef = useRef({});
   const [tappedMap, setTappedMap] = useState({});
   const [lastClickEvent, setLastClickEvent] = useState(null);
@@ -63,7 +64,12 @@ function HostApp() {
     const socket = io({ transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
-    const handleCursorMove = ({ playerId, x, y, vx, vy, moving }) => {
+    const handleCursorMove = ({ playerId, seq = 0, x, y, vx, vy, moving }) => {
+      if (typeof seq === 'number' && seq > 0) {
+        const prevSeq = lastCursorSeqRef.current[playerId] || 0;
+        if (seq < prevSeq && prevSeq - seq < 500) return;
+        lastCursorSeqRef.current[playerId] = seq;
+      }
       cursorTargetsRef.current[playerId] = { x, y, vx, vy, moving, updatedAt: performance.now() };
     };
 
@@ -221,8 +227,7 @@ function ControllerApp() {
   const [prefs] = useState(() => loadPrefs());
   const t = createTranslator(prefs.lang);
   return (
-    <div className="app-stage">
-      <AnimatedBackground calm />
+    <div className="app-stage app-stage--controller">
       <ControllerScreen t={t} lang={prefs.lang} />
     </div>
   );

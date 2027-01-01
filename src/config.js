@@ -21,5 +21,5 @@ export const APP_CONFIG = {
 
   // Set to true if you drop custom MP3 files into public/audio/ (bgm-home.mp3, bgm-lobby.mp3, voice-intro.mp3, etc.)
   // Leaving this false keeps the browser console completely clean while using procedural Web Audio!
-  useCustomAudioFiles: false,
+  useCustomAudioFiles: true,
 };

@@ -69,7 +69,11 @@ class AudioEngine {
   }
 
   unlock() {
-    return this.ensureContext();
+    const ctx = this.ensureContext();
+    if (ctx) {
+      this.bgm.preload(ctx);
+    }
+    return ctx;
   }
 
   applyPrefs(nextPrefs) {

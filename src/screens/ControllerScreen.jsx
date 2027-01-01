@@ -45,9 +45,14 @@ export function ControllerScreen({ t, lang }) {
 
   const socketRef = useRef(null);
   const p2pRef = useRef(null);
+  const p2pActiveRef = useRef(false);
+  p2pActiveRef.current = p2pActive;
   const joinedPlayerRef = useRef(null);
   joinedPlayerRef.current = joinedPlayer;
   const cursorRef = useRef({ x: 0.5, y: 0.5, vx: 0, vy: 0 });
+  const cursorSeqRef = useRef(0);
+  const lastSentRef = useRef({ time: 0, x: -1, y: -1, moving: false });
+  const padRectRef = useRef(null);
   const pendingEmitRef = useRef(null);
   const emitRafRef = useRef(null);
   const fingerDotRef = useRef(null);
@@ -80,6 +85,17 @@ export function ControllerScreen({ t, lang }) {
         screen.orientation.lock('portrait').catch(() => {});
       }
     } catch {}
+  }, []);
+
+  // Keep trackpad bounding rect cached on resize so pointer moves NEVER cause layout thrash
+  useEffect(() => {
+    const updatePadRect = () => {
+      if (padRef.current) {
+        padRectRef.current = padRef.current.getBoundingClientRect();
+      }
+    };
+    window.addEventListener('resize', updatePadRect);
+    return () => window.removeEventListener('resize', updatePadRect);
   }, []);
 
   // Connect Socket.IO (WebSocket-first for ultra-low latency!) + Direct Wi-Fi WebRTC P2P!
@@ -144,11 +160,41 @@ export function ControllerScreen({ t, lang }) {
     emitRafRef.current = null;
     const payload = pendingEmitRef.current;
     if (!payload || !socketRef.current || !joinedPlayerRef.current) return;
+
+    const now = performance.now();
+    const last = lastSentRef.current;
+    const minInterval = p2pActiveRef.current ? 14 : 28;
+
+    if (!payload.immediate && now - last.time < minInterval) {
+      emitRafRef.current = requestAnimationFrame(flushCursor);
+      return;
+    }
+
     pendingEmitRef.current = null;
+
+    if (
+      !payload.immediate &&
+      Math.abs(payload.x - last.x) < 0.0004 &&
+      Math.abs(payload.y - last.y) < 0.0004 &&
+      payload.moving === last.moving
+    ) {
+      return;
+    }
+
+    const seq = ++cursorSeqRef.current;
+    lastSentRef.current = { time: now, x: payload.x, y: payload.y, moving: payload.moving };
+
     // Prefer direct Wi-Fi WebRTC DataChannel (~2-5ms!), fallback to volatile Socket.IO!
-    const sentP2P = p2pRef.current?.sendCursor(payload.x, payload.y, payload.vx, payload.vy, payload.moving);
+    const sentP2P = p2pRef.current?.sendCursor(seq, payload.x, payload.y, payload.vx, payload.vy, payload.moving);
     if (!sentP2P) {
-      socketRef.current.volatile.emit('player:cursor', payload);
+      socketRef.current.volatile.emit('player:cursor', {
+        seq,
+        x: payload.x,
+        y: payload.y,
+        vx: payload.vx,
+        vy: payload.vy,
+        moving: payload.moving,
+      });
     }
   };
 
@@ -160,6 +206,7 @@ export function ControllerScreen({ t, lang }) {
       vx,
       vy,
       moving,
+      immediate,
     };
     if (immediate) {
       if (emitRafRef.current) cancelAnimationFrame(emitRafRef.current);
@@ -173,9 +220,10 @@ export function ControllerScreen({ t, lang }) {
 
   const moveFingerDot = (clientX, clientY) => {
     const dot = fingerDotRef.current;
-    const pad = padRef.current;
-    if (!dot || !pad) return;
-    const rect = pad.getBoundingClientRect();
+    if (!dot) return;
+    const rect = padRectRef.current || padRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    padRectRef.current = rect;
     dot.style.opacity = '1';
     dot.style.transform = `translate3d(${clientX - rect.left}px, ${clientY - rect.top}px, 0) translate(-50%, -50%)`;
   };
@@ -186,9 +234,8 @@ export function ControllerScreen({ t, lang }) {
   };
 
   const triggerRipple = (clientX, clientY) => {
-    const pad = padRef.current;
-    if (!pad) return;
-    const rect = pad.getBoundingClientRect();
+    const rect = padRectRef.current || padRef.current?.getBoundingClientRect();
+    if (!rect) return;
     const id = `${Date.now()}_${Math.random()}`;
     setRipples((prev) => [...prev.slice(-3), { id, x: clientX - rect.left, y: clientY - rect.top }]);
     setTimeout(() => {
@@ -283,6 +330,9 @@ export function ControllerScreen({ t, lang }) {
     if (coastRafRef.current) {
       cancelAnimationFrame(coastRafRef.current);
       coastRafRef.current = null;
+    }
+    if (padRef.current) {
+      padRectRef.current = padRef.current.getBoundingClientRect();
     }
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const now = performance.now();
@@ -411,7 +461,12 @@ export function ControllerScreen({ t, lang }) {
         {!joinedPlayer ? (
           <div className="ctrl-join">
             <form className="ctrl-join-card" onSubmit={handleJoin}>
-              <MascotFace fill="#F5831F" ringWidth={8} className="ctrl-join-mascot" />
+              <MascotFace
+                useExactMascot
+                ringColor="#FFFFFF"
+                eyeColor="#FFFFFF"
+                className="ctrl-join-mascot"
+              />
               <div className="ctrl-join-title">ilo ocio</div>
               <div className="ctrl-join-room">{roomCode || '----'}</div>
 
@@ -454,7 +509,7 @@ export function ControllerScreen({ t, lang }) {
               <button
                 type="submit"
                 id="ctrl-join-btn"
-                className="pill-btn ctrl-join-btn"
+                className="ctrl-join-btn"
                 disabled={!connected}
               >
                 {connected ? t('joinBtn') : t('reconnecting')}
@@ -463,48 +518,32 @@ export function ControllerScreen({ t, lang }) {
           </div>
         ) : (
           <div className="ctrl-active">
-            {/* Compact Top Player HUD */}
+            {/* Compact Matte Hardware HUD */}
             <div className="ctrl-hud">
               <div className="ctrl-player-info">
                 <div
                   className="ctrl-num-badge"
                   style={{
-                    background: color ? color.hex : '#FFFFFF',
-                    color: color ? color.text : '#000000',
+                    background: color ? color.hex : '#222735',
+                    color: color ? color.text : '#F3F5F9',
                   }}
                 >
-                  {isCrown && <CrownIcon className="ctrl-hud-crown" />}
                   {joinedPlayer.number}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div className="ctrl-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span>{joinedPlayer.nickname}</span>
-                    {p2pActive && (
-                      <span
-                        title="Direct Wi-Fi P2P active"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 3,
-                          fontSize: '0.62rem',
-                          fontWeight: 800,
-                          padding: '2px 6px',
-                          borderRadius: '999px',
-                          background: '#E3F7EB',
-                          color: '#19693E',
-                          border: '1.5px solid #19693E',
-                          letterSpacing: '0.04em',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22C55E' }} />
-                        P2P
-                      </span>
-                    )}
+                  <div className="ctrl-name">
+                    {isCrown && <CrownIcon className="ctrl-inline-crown" />}
+                    <span className="ctrl-name-text">{joinedPlayer.nickname}</span>
+                    <span
+                      className={`ctrl-link-pill ${p2pActive ? 'ctrl-link-pill--p2p' : ''}`}
+                      title={p2pActive ? 'Direct Wi-Fi P2P active' : 'Relay network connection'}
+                    >
+                      <span className="ctrl-link-dot" />
+                      {p2pActive ? 'P2P' : 'NET'}
+                    </span>
                   </div>
                   {isCrown && (
-                    <div className="ctrl-crown-status" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <CrownIcon style={{ width: 15, height: 12 }} />
+                    <div className="ctrl-crown-status">
                       {t('youAreCrown')}
                     </div>
                   )}
@@ -522,13 +561,12 @@ export function ControllerScreen({ t, lang }) {
                     setCrownModalOpen(true);
                   }}
                 >
-                  <CrownIcon style={{ width: 18, height: 14 }} />
                   {t('giveCrown')}
                 </button>
               )}
             </div>
 
-            {/* Subtle contextual prompt */}
+            {/* Subtle full-width status strip */}
             <div className="ctrl-banner">
               {!color
                 ? t('pickColorPrompt')
@@ -539,7 +577,7 @@ export function ControllerScreen({ t, lang }) {
                 : t('waitingLeader', { name: crownPlayer?.nickname || 'Leader' })}
             </div>
 
-            {/* HUGE Apple Magic Trackpad surface! */}
+            {/* Sleek Anodized Space Black Magic Trackpad surface */}
             <div
               ref={padRef}
               id="mac-trackpad"
@@ -548,14 +586,22 @@ export function ControllerScreen({ t, lang }) {
               onPointerMove={onPadPointerMove}
               onPointerUp={onPadPointerUp}
               onPointerCancel={onPadPointerUp}
+              onContextMenu={(e) => e.preventDefault()}
             >
+              {color && (
+                <div
+                  className="mac-trackpad-accent-bar"
+                  style={{ background: color.hex }}
+                  aria-hidden="true"
+                />
+              )}
               <div className="mac-trackpad-subtle-grid" />
 
               <div className="mac-trackpad-watermark">
                 <MascotFace
-                  fill={color ? color.hex : '#FFFFFF'}
-                  ringWidth={8}
-                  eyeTilt={color ? color.eyeTilt : -14}
+                  useExactMascot
+                  ringColor="#FFFFFF"
+                  eyeColor="#FFFFFF"
                   className="mac-trackpad-watermark-face"
                 />
                 <div className="mac-trackpad-hint">{t('trackpadHint')}</div>
@@ -568,7 +614,7 @@ export function ControllerScreen({ t, lang }) {
                   top: 0,
                   left: 0,
                   opacity: 0,
-                  background: color ? color.hex : '#FFFFFF',
+                  borderColor: color ? color.hex : '#F3F5F9',
                   willChange: 'transform, opacity',
                 }}
               />
@@ -580,7 +626,7 @@ export function ControllerScreen({ t, lang }) {
                   style={{
                     left: r.x,
                     top: r.y,
-                    borderColor: color ? color.hex : '#000000',
+                    borderColor: color ? color.hex : '#F3F5F9',
                   }}
                 />
               ))}
@@ -591,11 +637,12 @@ export function ControllerScreen({ t, lang }) {
               <button
                 type="button"
                 id="ctrl-click-btn"
-                className="ctrl-click-pad"
-                style={{
-                  background: color ? color.hex : '#FFFFFF',
-                  color: color ? color.text : '#000000',
-                }}
+                className={`ctrl-click-pad ${color ? 'ctrl-click-pad--colored' : ''}`}
+                style={
+                  color
+                    ? { background: color.hex, color: color.text, borderColor: color.hex }
+                    : undefined
+                }
                 onClick={() => fireClick()}
               >
                 {t('clickBtn')}
@@ -605,7 +652,7 @@ export function ControllerScreen({ t, lang }) {
                 <button
                   type="button"
                   id="ctrl-start-btn"
-                  className="pill-btn ctrl-start-btn"
+                  className="ctrl-start-btn"
                   disabled={!canStart}
                   onClick={handleStartFromPhone}
                 >
