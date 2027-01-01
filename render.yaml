@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ilo-ocio
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/info
+    envVars:
+      - key: FORMSPREE_ENDPOINT
+        value: https://formspree.io/f/xkjbeegg

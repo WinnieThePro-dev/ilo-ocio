@@ -4,6 +4,9 @@
   "private": true,
   "description": "ilo ocio (일로 오시오) — 2-8 player local family party game with phone Mac-trackpad controllers",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
