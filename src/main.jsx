@@ -64,13 +64,35 @@ function HostApp() {
     const socket = io({ transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
-    const handleCursorMove = ({ playerId, seq = 0, x, y, vx, vy, moving }) => {
+    const handleCursorMove = ({ playerId, seq = 0, x, y, vx, vy, moving, transport = 'net' }) => {
       if (typeof seq === 'number' && seq > 0) {
         const prevSeq = lastCursorSeqRef.current[playerId] || 0;
         if (seq < prevSeq && prevSeq - seq < 500) return;
         lastCursorSeqRef.current[playerId] = seq;
       }
-      cursorTargetsRef.current[playerId] = { x, y, vx, vy, moving, updatedAt: performance.now() };
+      cursorTargetsRef.current[playerId] = {
+        x,
+        y,
+        vx,
+        vy,
+        moving,
+        transport,
+        updatedAt: performance.now(),
+      };
+    };
+
+    const handleCompactCursor = (arr) => {
+      if (!Array.isArray(arr) || arr.length < 7) return;
+      handleCursorMove({
+        playerId: arr[0],
+        seq: Number(arr[1]) || 0,
+        x: Number(arr[2]) || 0.5,
+        y: Number(arr[3]) || 0.5,
+        vx: Number(arr[4]) || 0,
+        vy: Number(arr[5]) || 0,
+        moving: Boolean(arr[6]),
+        transport: 'net',
+      });
     };
 
     const handleCursorClick = ({ playerId, x, y }) => {
@@ -124,6 +146,7 @@ function HostApp() {
     });
 
     // ZERO-LAG: write directly to mutable ref — zero React re-renders!
+    socket.on('c', handleCompactCursor);
     socket.on('cursor:move', handleCursorMove);
     socket.on('cursor:click', handleCursorClick);
 

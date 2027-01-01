@@ -34,6 +34,36 @@ export function savePrefs(prefs) {
   } catch {}
 }
 
+/**
+ * Silky-smooth anticipated raised-cosine bell envelope around a single drum hit.
+ * - offset = posSec - beatTimeSec
+ * - Rise (-0.048s -> +0.032s, 80ms): gentle ease-in-out rise, ZERO sudden snap!
+ * - Settle (+0.032s -> +0.360s, 328ms): plush cosine release curve.
+ */
+export function evaluateSmoothBeatEnvelope(offset) {
+  if (offset < -0.048 || offset > 0.36) return 0;
+  if (offset <= 0.032) {
+    const u = (offset + 0.048) / 0.08;
+    return 0.5 - 0.5 * Math.cos(Math.PI * u);
+  }
+  const u = (offset - 0.032) / 0.328;
+  return Math.pow(0.5 + 0.5 * Math.cos(Math.PI * u), 1.6);
+}
+
+/**
+ * Binary search finding the index of the first beat with `beat.t >= targetSec`.
+ */
+function lowerBoundBeat(beats, targetSec) {
+  let lo = 0;
+  let hi = beats.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (beats[mid].t < targetSec) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -44,17 +74,12 @@ class AudioEngine {
     this.prefs = loadPrefs();
     this.desiredBgmMode = null;
 
-    // Real-time low-pass beat detector state
-    this.beatAnalyser = null;
-    this.beatBuf = null;
-    this.rmsHistory = [];
-    this.deltaHistory = [];
-    this.prevRms = 0;
+    // Smooth large-drum beat timeline state
     this.beatPulse = 0;
     this.beatCount = 0;
-    this.lastBeatMs = 0;
+    this.lastStrength = 0;
+    this.lastBeatKey = null;
     this.lastSampleMs = 0;
-    this.lastGroove = 0;
 
     // Lazy hidden iOS 17.4+/18+ Safari Taptic Engine switch element
     this._iosHapticLabel = null;
@@ -72,29 +97,6 @@ class AudioEngine {
       this.bgmGain = this.ctx.createGain();
       this.bgmGain.gain.value = this.prefs.music ? 0.58 : 0;
       this.bgmGain.connect(this.masterGain);
-
-      // Silent low-pass tap isolating kick drums & bass thumps for real-time beat sync
-      try {
-        const beatFilter = this.ctx.createBiquadFilter();
-        beatFilter.type = 'lowpass';
-        beatFilter.frequency.value = 155;
-        beatFilter.Q.value = 1.1;
-
-        const beatAnalyser = this.ctx.createAnalyser();
-        beatAnalyser.fftSize = 256;
-        beatAnalyser.smoothingTimeConstant = 0.2;
-
-        const beatSink = this.ctx.createGain();
-        beatSink.gain.value = 0;
-
-        this.bgmGain.connect(beatFilter);
-        beatFilter.connect(beatAnalyser);
-        beatAnalyser.connect(beatSink);
-        beatSink.connect(this.ctx.destination);
-
-        this.beatAnalyser = beatAnalyser;
-        this.beatBuf = new Uint8Array(beatAnalyser.fftSize);
-      } catch {}
 
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.prefs.sfx ? 0.92 : 0;
@@ -115,13 +117,19 @@ class AudioEngine {
   }
 
   /**
-   * Samples real-time kick/bass energy from the currently playing BGM track.
+   * Samples the smooth raised-cosine beat envelope synced directly to the offline-analyzed
+   * large kick-drum timestamps of the playing track (independent of music output volume!).
    * Deduplicates calls within 8ms so Home & Lobby icons share the exact same beat pulse per frame.
    */
   sampleBeat(dtSec = 0.016) {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - this.lastSampleMs < 8) {
-      return { pulse: this.beatPulse, groove: this.lastGroove, beatCount: this.beatCount };
+      return {
+        pulse: this.beatPulse,
+        beatCount: this.beatCount,
+        direction: this.beatCount % 2 === 0 ? 1 : -1,
+        strength: this.lastStrength,
+      };
     }
     this.lastSampleMs = now;
     const dt = Math.min(0.05, Math.max(0.004, dtSec));
@@ -130,54 +138,103 @@ class AudioEngine {
       !this.prefs.music ||
       !this.desiredBgmMode ||
       !this.ctx ||
-      this.ctx.state !== 'running' ||
-      !this.beatAnalyser ||
-      !this.beatBuf
+      this.ctx.state !== 'running'
     ) {
-      this.beatPulse *= Math.exp(-12 * dt);
-      this.lastGroove = 0;
-      this.prevRms = 0;
-      return { pulse: this.beatPulse, groove: 0, beatCount: this.beatCount };
+      this.beatPulse *= Math.exp(-10 * dt);
+      this.lastStrength = 0;
+      return {
+        pulse: this.beatPulse,
+        beatCount: this.beatCount,
+        direction: this.beatCount % 2 === 0 ? 1 : -1,
+        strength: 0,
+      };
     }
 
-    this.beatAnalyser.getByteTimeDomainData(this.beatBuf);
-    let sumSq = 0;
-    const len = this.beatBuf.length;
-    for (let i = 0; i < len; i++) {
-      const sample = (this.beatBuf[i] - 128) / 128;
-      sumSq += sample * sample;
+    const timeline = this.bgm.getBeatTimeline(this.ctx);
+    if (!timeline || !timeline.beats || timeline.beats.length === 0) {
+      this.beatPulse *= Math.exp(-10 * dt);
+      return {
+        pulse: this.beatPulse,
+        beatCount: this.beatCount,
+        direction: this.beatCount % 2 === 0 ? 1 : -1,
+        strength: this.lastStrength,
+      };
     }
-    const rms = Math.sqrt(sumSq / len);
-    const delta = Math.max(0, rms - this.prevRms);
-    this.prevRms = rms;
 
-    this.rmsHistory.push(rms);
-    if (this.rmsHistory.length > 45) this.rmsHistory.shift();
-    this.deltaHistory.push(delta);
-    if (this.deltaHistory.length > 45) this.deltaHistory.shift();
+    const { isCustom, posSec, duration, beats } = timeline;
+    let targetPulse = 0;
+    let peakStrength = 0;
+    let triggeredBeat = null;
 
-    let meanRms = 0;
-    for (let i = 0; i < this.rmsHistory.length; i++) meanRms += this.rmsHistory[i];
-    meanRms /= this.rmsHistory.length || 1;
+    // Check beats near posSec (and handle seamless loop wraparound for custom MP3 tracks)
+    const idx = lowerBoundBeat(beats, posSec - 0.38);
+    for (let i = Math.max(0, idx - 1); i < beats.length; i++) {
+      const b = beats[i];
+      const offset = posSec - b.t;
+      if (offset < -0.06) break;
+      const env = evaluateSmoothBeatEnvelope(offset);
+      if (env > 0) {
+        const contrib = env * b.strength;
+        if (contrib > targetPulse) {
+          targetPulse = contrib;
+          peakStrength = b.strength;
+        }
+      }
+      if (offset >= 0 && offset <= 0.08) {
+        triggeredBeat = b.t;
+      }
+    }
 
-    let meanDelta = 0;
-    for (let i = 0; i < this.deltaHistory.length; i++) meanDelta += this.deltaHistory[i];
-    meanDelta /= this.deltaHistory.length || 1;
+    // Handle loop boundary when posSec is near 0 or near track duration
+    if (isCustom && duration > 1) {
+      if (posSec < 0.38) {
+        const tailIdx = lowerBoundBeat(beats, duration - 0.38);
+        for (let i = tailIdx; i < beats.length; i++) {
+          const b = beats[i];
+          const offset = posSec + (duration - b.t);
+          const env = evaluateSmoothBeatEnvelope(offset);
+          if (env > 0) {
+            const contrib = env * b.strength;
+            if (contrib > targetPulse) {
+              targetPulse = contrib;
+              peakStrength = b.strength;
+            }
+          }
+        }
+      }
+      if (duration - posSec < 0.06) {
+        for (let i = 0; i < Math.min(3, beats.length); i++) {
+          const b = beats[i];
+          const offset = posSec - duration - b.t;
+          if (offset < -0.06) break;
+          const env = evaluateSmoothBeatEnvelope(offset);
+          if (env > 0) {
+            const contrib = env * b.strength;
+            if (contrib > targetPulse) {
+              targetPulse = contrib;
+              peakStrength = b.strength;
+            }
+          }
+        }
+      }
+    }
 
-    if (
-      rms > Math.max(0.032, meanRms * 1.22) &&
-      delta > Math.max(0.007, meanDelta * 1.42) &&
-      now - this.lastBeatMs > 270
-    ) {
-      this.beatPulse = 1.0;
+    if (triggeredBeat !== null && triggeredBeat !== this.lastBeatKey) {
+      this.lastBeatKey = triggeredBeat;
       this.beatCount += 1;
-      this.lastBeatMs = now;
-    } else {
-      this.beatPulse *= Math.exp(-10.5 * dt);
     }
 
-    this.lastGroove = Math.min(1, rms * 2.2);
-    return { pulse: this.beatPulse, groove: this.lastGroove, beatCount: this.beatCount };
+    targetPulse = Math.min(1.0, targetPulse);
+    const alpha = 1 - Math.exp(-26 * dt);
+    this.beatPulse += (targetPulse - this.beatPulse) * alpha;
+    if (peakStrength > 0) this.lastStrength = peakStrength;
+
+    return {
+      pulse: this.beatPulse,
+      beatCount: this.beatCount,
+      direction: this.beatCount % 2 === 0 ? 1 : -1,
+      strength: this.lastStrength,
+    };
   }
 
   applyPrefs(nextPrefs) {

@@ -97,19 +97,18 @@ export function LobbyScreen({
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000));
       lastTick = now;
 
-      // Top-left Lobby icon dances on the EXACT beats of Social Lounge.mp3!
+      // Top-left Lobby icon dances smoothly on large drum beats of Social Lounge.mp3!
       if (lobbyIconRef.current) {
-        const { pulse, beatCount } = audioEngine.sampleBeat(dt);
-        const sc = 1 + 0.16 * pulse;
-        const dy = -4.5 * pulse;
-        const rot = (beatCount % 2 === 0 ? 1 : -1) * 8 * pulse;
+        const { pulse, direction } = audioEngine.sampleBeat(dt);
+        const sc = 1 + 0.17 * pulse;
+        const dy = -5.5 * pulse;
+        const rot = direction * 7.5 * pulse;
         lobbyIconRef.current.style.transform = `translateY(${dy.toFixed(2)}px) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
       }
 
-      const posAlpha = 1 - Math.exp(-28 * dt);
-      const morphInAlpha = 1 - Math.exp(-18 * dt);
-      const morphOutAlpha = 1 - Math.exp(-10 * dt);
-      const rotAlpha = 1 - Math.exp(-20 * dt);
+      const morphInAlpha = 1 - Math.exp(-20 * dt);
+      const morphOutAlpha = 1 - Math.exp(-11 * dt);
+      const rotAlpha = 1 - Math.exp(-22 * dt);
 
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -141,6 +140,7 @@ export function LobbyScreen({
           vx: 0,
           vy: 0,
           moving: false,
+          transport: 'net',
           updatedAt: 0,
         };
         let cur = smoothedRef.current[p.id];
@@ -149,9 +149,16 @@ export function LobbyScreen({
           smoothedRef.current[p.id] = cur;
         }
 
-        // Frame-rate-independent exponential smoothing absorbs Wi-Fi arrival jitter cleanly
-        const dx = target.x - cur.x;
-        const dy = target.y - cur.y;
+        // Transport-aware crisp tracking: P2P locks virtually instantly (~10ms); NET uses crisp
+        // response plus tiny capped velocity lead (zero overshoot, zero rubber-band feel!)
+        const isP2P = target.transport === 'p2p';
+        const posAlpha = 1 - Math.exp((isP2P ? -95 : -54) * dt);
+        const leadFrames = !isP2P && target.moving ? Math.min(1.0, Math.max(0, (now - (target.updatedAt || now)) / 16.67)) : 0;
+        const targetX = Math.max(0.02, Math.min(0.98, target.x + (target.vx || 0) * leadFrames * 0.45));
+        const targetY = Math.max(0.03, Math.min(0.97, target.y + (target.vy || 0) * leadFrames * 0.45));
+
+        const dx = targetX - cur.x;
+        const dy = targetY - cur.y;
         cur.x += dx * posAlpha;
         cur.y += dy * posAlpha;
 
@@ -163,7 +170,7 @@ export function LobbyScreen({
         const vmag = Math.hypot(target.vx || 0, target.vy || 0);
         const stepDist = Math.hypot(dx, dy);
         const isMovingNow =
-          (Boolean(target.moving) && now - (target.updatedAt || 0) < 160) ||
+          (Boolean(target.moving) && now - (target.updatedAt || 0) < 150) ||
           vmag > 0.004 ||
           stepDist > 0.002;
 

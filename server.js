@@ -17,6 +17,9 @@ const app = express();
 app.use(express.json({ limit: '100kb' }));
 
 const server = http.createServer(app);
+server.on('connection', (tcpSocket) => {
+  tcpSocket.setNoDelay(true);
+});
 const io = new Server(server, {
   perMessageDeflate: false,
   pingInterval: 10000,
@@ -123,6 +126,21 @@ app.get('/api/info', (req, res) => {
     localIps: getLocalIPs(),
     activeRooms: rooms.size,
   });
+});
+
+app.get('/api/rtc-config', (req, res) => {
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+  if (process.env.TURN_URL) {
+    const turn = { urls: process.env.TURN_URL };
+    if (process.env.TURN_USER) turn.username = process.env.TURN_USER;
+    if (process.env.TURN_PASS) turn.credential = process.env.TURN_PASS;
+    iceServers.push(turn);
+  }
+  res.json({ iceServers });
 });
 
 app.post('/api/feedback', async (req, res) => {
@@ -331,28 +349,51 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true, colorIndex: idx });
   });
 
-  socket.on('player:cursor', ({ seq = 0, x, y, vx = 0, vy = 0, moving = false } = {}) => {
-    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+  socket.on('player:cursor', (payload) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId || !payload) return;
     const room = rooms.get(joinedRoomCode);
     if (!room) return;
     const player = room.players.find((p) => p.id === playerId);
     if (!player) return;
 
-    const cx = Math.max(0.02, Math.min(0.98, Number(x) || 0.5));
-    const cy = Math.max(0.03, Math.min(0.97, Number(y) || 0.5));
+    let seq = 0;
+    let rawX = 0.5;
+    let rawY = 0.5;
+    let vx = 0;
+    let vy = 0;
+    let moving = false;
+
+    if (Array.isArray(payload) && payload.length >= 6) {
+      seq = Number(payload[0]) || 0;
+      rawX = Number(payload[1]);
+      rawY = Number(payload[2]);
+      vx = Number(payload[3]) || 0;
+      vy = Number(payload[4]) || 0;
+      moving = Boolean(payload[5]);
+    } else if (typeof payload === 'object') {
+      seq = Number(payload.seq) || 0;
+      rawX = Number(payload.x);
+      rawY = Number(payload.y);
+      vx = Number(payload.vx) || 0;
+      vy = Number(payload.vy) || 0;
+      moving = Boolean(payload.moving);
+    }
+
+    const cx = Math.max(0.02, Math.min(0.98, Number.isFinite(rawX) ? rawX : 0.5));
+    const cy = Math.max(0.03, Math.min(0.97, Number.isFinite(rawY) ? rawY : 0.5));
     player.x = cx;
     player.y = cy;
 
     if (room.hostSocketId) {
-      io.volatile.to(room.hostSocketId).emit('cursor:move', {
+      io.compress(false).volatile.to(room.hostSocketId).emit('c', [
         playerId,
-        seq: Number(seq) || 0,
-        x: cx,
-        y: cy,
-        vx: Number(vx) || 0,
-        vy: Number(vy) || 0,
-        moving: Boolean(moving),
-      });
+        seq,
+        cx,
+        cy,
+        vx,
+        vy,
+        moving ? 1 : 0,
+      ]);
     }
   });
 
@@ -371,6 +412,13 @@ io.on('connection', (socket) => {
   });
 
   // WebRTC signaling relay for direct LAN P2P cursor DataChannels (~2-5ms latency!)
+  socket.on('rtc:ready', () => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !room.hostSocketId) return;
+    io.to(room.hostSocketId).emit('rtc:player-ready', { playerId });
+  });
+
   socket.on('rtc:offer', ({ targetPlayerId, sdp } = {}) => {
     if (role !== 'host' || !joinedRoomCode || !targetPlayerId || !sdp) return;
     const room = rooms.get(joinedRoomCode);

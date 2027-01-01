@@ -87,6 +87,180 @@ const LOBBY_BASS = [
   N.C3, 0, 0, N.G2, 0, 0, N.C3, 0,
 ];
 
+/**
+ * Offline PCM large-drum beat analyzer using a cascaded 2nd-order Butterworth bandpass
+ * (42Hz high-pass + 2x 105Hz low-pass) to isolate true heavy kick drums from vocals,
+ * chords, hi-hats, and drumless intros/breakdowns.
+ *
+ * Returns an array of `{ t: seconds, strength: 0.34..1.0 }` sorted by timestamp.
+ */
+export function analyzeLargeDrumBeats(audioBuffer) {
+  if (!audioBuffer || !audioBuffer.length || !audioBuffer.sampleRate) return [];
+
+  const sr = audioBuffer.sampleRate;
+  const len = audioBuffer.length;
+  const ch0 = audioBuffer.getChannelData(0);
+  const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
+
+  const biquadLP = (fc, q = 0.707) => {
+    const w0 = (2 * Math.PI * fc) / sr;
+    const alpha = Math.sin(w0) / (2 * q);
+    const cos = Math.cos(w0);
+    const a0 = 1 + alpha;
+    return {
+      b0: (1 - cos) / 2 / a0,
+      b1: (1 - cos) / a0,
+      b2: (1 - cos) / 2 / a0,
+      a1: (-2 * cos) / a0,
+      a2: (1 - alpha) / a0,
+    };
+  };
+
+  const biquadHP = (fc, q = 0.707) => {
+    const w0 = (2 * Math.PI * fc) / sr;
+    const alpha = Math.sin(w0) / (2 * q);
+    const cos = Math.cos(w0);
+    const a0 = 1 + alpha;
+    return {
+      b0: (1 + cos) / 2 / a0,
+      b1: -(1 + cos) / a0,
+      b2: (1 + cos) / 2 / a0,
+      a1: (-2 * cos) / a0,
+      a2: (1 - alpha) / a0,
+    };
+  };
+
+  const applyF = (x, f, s) => {
+    const y = f.b0 * x + f.b1 * s[0] + f.b2 * s[1] - f.a1 * s[2] - f.a2 * s[3];
+    s[1] = s[0];
+    s[0] = x;
+    s[3] = s[2];
+    s[2] = y;
+    return y;
+  };
+
+  const hp = biquadHP(42, 0.707);
+  const lp1 = biquadLP(105, 0.707);
+  const lp2 = biquadLP(105, 0.707);
+  const sHp = [0, 0, 0, 0];
+  const sLp1 = [0, 0, 0, 0];
+  const sLp2 = [0, 0, 0, 0];
+
+  const hop = Math.max(1, Math.round(sr * 0.01)); // 10ms analysis frames
+  const nFrames = Math.floor(len / hop);
+  if (nFrames < 10) return [];
+
+  const env = new Float32Array(nFrames);
+  for (let fi = 0; fi < nFrames; fi++) {
+    let sumKick = 0;
+    const base = fi * hop;
+    for (let j = 0; j < hop; j++) {
+      const m = 0.5 * (ch0[base + j] + ch1[base + j]);
+      let k = applyF(m, hp, sHp);
+      k = applyF(k, lp1, sLp1);
+      k = applyF(k, lp2, sLp2);
+      sumKick += k * k;
+    }
+    env[fi] = Math.sqrt(sumKick / hop);
+  }
+
+  // Half-wave rectified onset flux over 20ms rise window
+  const flux = new Float32Array(nFrames);
+  let posFluxCount = 0;
+  for (let i = 2; i < nFrames; i++) {
+    const d = env[i] - Math.min(env[i - 1], env[i - 2]);
+    if (d > 0) {
+      flux[i] = d;
+      posFluxCount++;
+    }
+  }
+
+  const sortedEnv = Array.from(env).sort((a, b) => a - b);
+  const p99Env = sortedEnv[Math.min(sortedEnv.length - 1, Math.floor(sortedEnv.length * 0.99))] || 0;
+  if (p99Env <= 0.005) return [];
+
+  const posFlux = new Float32Array(posFluxCount);
+  let pfIdx = 0;
+  for (let i = 0; i < nFrames; i++) {
+    if (flux[i] > 0) posFlux[pfIdx++] = flux[i];
+  }
+  posFlux.sort();
+  const p90Flux = posFlux[Math.min(posFlux.length - 1, Math.floor(posFlux.length * 0.9))] || 0;
+
+  const win = 50; // +/- 0.5s local mean
+  const minFlux = p90Flux * 0.72;
+  const minEnergy = p99Env * 0.42;
+
+  const candidates = [];
+  for (let i = 5; i < nFrames - 5; i++) {
+    const f = flux[i];
+    if (f < minFlux) continue;
+
+    // Must be a local flux peak within +/- 50ms
+    let isMax = true;
+    for (let k = -5; k <= 5; k++) {
+      if (k !== 0 && flux[i + k] > f) {
+        isMax = false;
+        break;
+      }
+    }
+    if (!isMax) continue;
+
+    let peakE = 0;
+    for (let k = 0; k <= 4; k++) {
+      if (env[i + k] > peakE) peakE = env[i + k];
+    }
+    if (peakE < minEnergy) continue;
+
+    let sumE = 0;
+    let cnt = 0;
+    const lo = Math.max(0, i - win);
+    const hi = Math.min(nFrames, i + win);
+    for (let k = lo; k < hi; k++) {
+      sumE += env[k];
+      cnt++;
+    }
+    const locMean = sumE / Math.max(1, cnt);
+    if (peakE < locMean * 1.25) continue;
+
+    const t = i * 0.01;
+    const score = f * peakE;
+    if (candidates.length > 0 && t - candidates[candidates.length - 1].t < 0.33) {
+      if (score > candidates[candidates.length - 1].score) {
+        candidates[candidates.length - 1] = { t, e: peakE, f, score };
+      }
+    } else {
+      candidates.push({ t, e: peakE, f, score });
+    }
+  }
+
+  if (candidates.length === 0) return [];
+
+  // Normalize acoustic energy & flux across detected heavy hits for organic dynamic contrast
+  const es = candidates.map((c) => c.e).sort((a, b) => a - b);
+  const fs = candidates.map((c) => c.f).sort((a, b) => a - b);
+  const eLo = es[Math.floor(es.length * 0.1)] || 0;
+  const eHi = es[Math.min(es.length - 1, Math.floor(es.length * 0.95))] || eLo + 0.01;
+  const fLo = fs[Math.floor(fs.length * 0.1)] || 0;
+  const fHi = fs[Math.min(fs.length - 1, Math.floor(fs.length * 0.95))] || fLo + 0.01;
+
+  const beats = candidates.map((c, idx) => {
+    const energyNorm = Math.max(0, Math.min(1, (c.e - eLo) / Math.max(0.0001, eHi - eLo)));
+    const fluxNorm = Math.max(0, Math.min(1, (c.f - fLo) / Math.max(0.0001, fHi - fLo)));
+    const prevGap = idx > 0 ? c.t - candidates[idx - 1].t : 1.0;
+    const gapWeight = prevGap >= 0.72 ? 1.0 : prevGap >= 0.48 ? 0.76 : 0.54;
+    const barVar = 0.88 + 0.12 * Math.sin(idx * 1.6180339);
+    const raw = (0.52 * energyNorm + 0.28 * fluxNorm + 0.20) * gapWeight * barVar;
+    const strength = Math.max(0.34, Math.min(1.0, 0.34 + 0.66 * raw));
+    return {
+      t: Number(c.t.toFixed(3)),
+      strength: Number(strength.toFixed(3)),
+    };
+  });
+
+  return beats;
+}
+
 export class ProceduralBGM {
   constructor() {
     this.timer = null;
@@ -100,6 +274,12 @@ export class ProceduralBGM {
     this.bufferCache = new Map();
     this.bufferSource = null;
     this.customGain = null;
+
+    // Exact beat timeline tracking (both custom MP3s and procedural fallback)
+    this.bufferStartTime = 0;
+    this.bufferDuration = 0;
+    this.activeBeats = [];
+    this.synthBeats = [];
   }
 
   ensureNoiseBuffer(ctx) {
@@ -142,7 +322,7 @@ export class ProceduralBGM {
     this.delaySend = delay;
   }
 
-  loadAudioBuffer(ctx, url) {
+  loadAudioTrack(ctx, url) {
     if (!APP_CONFIG.useCustomAudioFiles || !ctx) return Promise.resolve(null);
     if (this.bufferCache.has(url)) return this.bufferCache.get(url);
 
@@ -151,7 +331,9 @@ export class ProceduralBGM {
         const res = await fetch(url);
         if (!res.ok) return null;
         const arrayBuf = await res.arrayBuffer();
-        return await ctx.decodeAudioData(arrayBuf);
+        const buffer = await ctx.decodeAudioData(arrayBuf);
+        const beats = analyzeLargeDrumBeats(buffer);
+        return { buffer, beats };
       } catch {
         return null;
       }
@@ -163,8 +345,36 @@ export class ProceduralBGM {
 
   preload(ctx) {
     if (!APP_CONFIG.useCustomAudioFiles || !ctx) return;
-    this.loadAudioBuffer(ctx, '/audio/bgm-home.mp3');
-    this.loadAudioBuffer(ctx, '/audio/bgm-lobby.mp3');
+    this.loadAudioTrack(ctx, '/audio/bgm-home.mp3');
+    this.loadAudioTrack(ctx, '/audio/bgm-lobby.mp3');
+  }
+
+  getBeatTimeline(ctx) {
+    if (!ctx) return null;
+    if (this.bufferSource && this.bufferDuration > 0 && this.activeBeats.length > 0) {
+      const elapsed = Math.max(0, ctx.currentTime - this.bufferStartTime);
+      const posSec = elapsed % this.bufferDuration;
+      return {
+        isCustom: true,
+        posSec,
+        duration: this.bufferDuration,
+        beats: this.activeBeats,
+      };
+    }
+    if (this.timer && this.synthBeats.length > 0) {
+      const now = ctx.currentTime;
+      // Prune old synth kicks (> 2s ago)
+      while (this.synthBeats.length > 0 && this.synthBeats[0].t < now - 2.0) {
+        this.synthBeats.shift();
+      }
+      return {
+        isCustom: false,
+        posSec: now,
+        duration: 0,
+        beats: this.synthBeats,
+      };
+    }
+    return null;
   }
 
   scheduleKick(t, gain = 0.28) {
@@ -181,6 +391,9 @@ export class ProceduralBGM {
     g.connect(this.bus);
     osc.start(t);
     osc.stop(t + 0.2);
+
+    this.synthBeats.push({ t, strength: Math.max(0.45, Math.min(1.0, gain / 0.25)) });
+    if (this.synthBeats.length > 64) this.synthBeats.shift();
   }
 
   scheduleRim(t, gain = 0.12) {
@@ -395,22 +608,26 @@ export class ProceduralBGM {
 
     if (APP_CONFIG.useCustomAudioFiles) {
       const url = mode === 'lobby' ? '/audio/bgm-lobby.mp3' : '/audio/bgm-home.mp3';
-      const buffer = await this.loadAudioBuffer(ctx, url);
+      const track = await this.loadAudioTrack(ctx, url);
       if (this.mode !== mode) return;
-      if (buffer) {
+      if (track && track.buffer) {
         try {
           const customGain = ctx.createGain();
-          customGain.gain.value = 0.55;
+          customGain.gain.value = 0.58;
           customGain.connect(dest);
 
           const src = ctx.createBufferSource();
-          src.buffer = buffer;
+          src.buffer = track.buffer;
           src.loop = true;
           src.connect(customGain);
-          src.start(0);
+          const startAt = ctx.currentTime + 0.01;
+          src.start(startAt);
 
           this.customGain = customGain;
           this.bufferSource = src;
+          this.bufferStartTime = startAt;
+          this.bufferDuration = track.buffer.duration;
+          this.activeBeats = track.beats || [];
           return;
         } catch {
           // Fall through cleanly to procedural synth fallback
@@ -446,6 +663,10 @@ export class ProceduralBGM {
 
   stop() {
     this.mode = null;
+    this.activeBeats = [];
+    this.bufferDuration = 0;
+    this.bufferStartTime = 0;
+    this.synthBeats = [];
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

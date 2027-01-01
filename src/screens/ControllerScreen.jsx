@@ -109,7 +109,12 @@ export function ControllerScreen({ t, lang }) {
     });
     p2pRef.current = p2p;
 
-    socket.on('connect', () => setConnected(true));
+    socket.on('connect', () => {
+      setConnected(true);
+      if (joinedPlayerRef.current) {
+        p2pRef.current?.requestHandshake();
+      }
+    });
     socket.on('disconnect', () => setConnected(false));
 
     socket.on('room:state', (state) => {
@@ -152,30 +157,17 @@ export function ControllerScreen({ t, lang }) {
       p2pRef.current = null;
       socket.disconnect();
       if (coastRafRef.current) cancelAnimationFrame(coastRafRef.current);
-      if (emitRafRef.current) cancelAnimationFrame(emitRafRef.current);
+      if (emitRafRef.current) clearTimeout(emitRafRef.current);
     };
   }, []);
 
-  const flushCursor = () => {
-    emitRafRef.current = null;
-    const payload = pendingEmitRef.current;
-    if (!payload || !socketRef.current || !joinedPlayerRef.current) return;
-
+  const transmitCursor = (payload) => {
     const now = performance.now();
     const last = lastSentRef.current;
-    const minInterval = p2pActiveRef.current ? 14 : 28;
-
-    if (!payload.immediate && now - last.time < minInterval) {
-      emitRafRef.current = requestAnimationFrame(flushCursor);
-      return;
-    }
-
-    pendingEmitRef.current = null;
-
     if (
       !payload.immediate &&
-      Math.abs(payload.x - last.x) < 0.0004 &&
-      Math.abs(payload.y - last.y) < 0.0004 &&
+      Math.abs(payload.x - last.x) < 0.00035 &&
+      Math.abs(payload.y - last.y) < 0.00035 &&
       payload.moving === last.moving
     ) {
       return;
@@ -184,23 +176,32 @@ export function ControllerScreen({ t, lang }) {
     const seq = ++cursorSeqRef.current;
     lastSentRef.current = { time: now, x: payload.x, y: payload.y, moving: payload.moving };
 
-    // Prefer direct Wi-Fi WebRTC DataChannel (~2-5ms!), fallback to volatile Socket.IO!
+    // Prefer direct Wi-Fi WebRTC binary DataChannel (~2-5ms!), fallback to uncompressed volatile Socket.IO!
     const sentP2P = p2pRef.current?.sendCursor(seq, payload.x, payload.y, payload.vx, payload.vy, payload.moving);
     if (!sentP2P) {
-      socketRef.current.volatile.emit('player:cursor', {
+      socketRef.current.compress(false).volatile.emit('player:cursor', [
         seq,
-        x: payload.x,
-        y: payload.y,
-        vx: payload.vx,
-        vy: payload.vy,
-        moving: payload.moving,
-      });
+        Number(payload.x.toFixed(4)),
+        Number(payload.y.toFixed(4)),
+        Number(payload.vx.toFixed(4)),
+        Number(payload.vy.toFixed(4)),
+        payload.moving ? 1 : 0,
+      ]);
     }
   };
 
+  const flushCursor = () => {
+    emitRafRef.current = null;
+    const payload = pendingEmitRef.current;
+    pendingEmitRef.current = null;
+    if (!payload || !socketRef.current || !joinedPlayerRef.current) return;
+    transmitCursor(payload);
+  };
+
+  // Leading-edge synchronous send (0ms wait on first move!), 120Hz on P2P / 60Hz on NET
   const emitCursor = (moving, vx = 0, vy = 0, immediate = false) => {
     if (!socketRef.current || !joinedPlayerRef.current) return;
-    pendingEmitRef.current = {
+    const payload = {
       x: cursorRef.current.x,
       y: cursorRef.current.y,
       vx,
@@ -208,13 +209,23 @@ export function ControllerScreen({ t, lang }) {
       moving,
       immediate,
     };
-    if (immediate) {
-      if (emitRafRef.current) cancelAnimationFrame(emitRafRef.current);
-      flushCursor();
+    const now = performance.now();
+    const minInterval = p2pActiveRef.current ? 8 : 16;
+    const elapsed = now - lastSentRef.current.time;
+
+    if (immediate || elapsed >= minInterval) {
+      if (emitRafRef.current) {
+        clearTimeout(emitRafRef.current);
+        emitRafRef.current = null;
+      }
+      pendingEmitRef.current = null;
+      transmitCursor(payload);
       return;
     }
+
+    pendingEmitRef.current = payload;
     if (!emitRafRef.current) {
-      emitRafRef.current = requestAnimationFrame(flushCursor);
+      emitRafRef.current = setTimeout(flushCursor, Math.max(1, Math.ceil(minInterval - elapsed)));
     }
   };
 
@@ -334,7 +345,9 @@ export function ControllerScreen({ t, lang }) {
     if (padRef.current) {
       padRectRef.current = padRef.current.getBoundingClientRect();
     }
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {}
     const now = performance.now();
     touchRef.current = {
       active: true,
@@ -357,18 +370,24 @@ export function ControllerScreen({ t, lang }) {
     const tState = touchRef.current;
     if (!tState.active || tState.id !== e.pointerId) return;
     e.preventDefault();
-    const now = performance.now();
-    const dx = e.clientX - tState.lastX;
-    const dy = e.clientY - tState.lastY;
-    const dt = now - tState.lastTime;
+    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+    const list = events && events.length > 0 ? events : [e];
+    for (let i = 0; i < list.length; i++) {
+      const ev = list[i];
+      const now = performance.now();
+      const dx = ev.clientX - tState.lastX;
+      const dy = ev.clientY - tState.lastY;
+      const dt = now - tState.lastTime;
 
-    tState.moved += Math.hypot(dx, dy);
-    tState.lastX = e.clientX;
-    tState.lastY = e.clientY;
-    tState.lastTime = now;
+      tState.moved += Math.hypot(dx, dy);
+      tState.lastX = ev.clientX;
+      tState.lastY = ev.clientY;
+      tState.lastTime = now;
 
-    applyDelta(dx, dy, dt);
-    moveFingerDot(e.clientX, e.clientY);
+      applyDelta(dx, dy, dt);
+    }
+    const lastEv = list[list.length - 1];
+    moveFingerDot(lastEv.clientX, lastEv.clientY);
   };
 
   const onPadPointerUp = (e) => {
@@ -429,7 +448,9 @@ export function ControllerScreen({ t, lang }) {
       cursorRef.current.x = res.player.x;
       cursorRef.current.y = res.player.y;
       setJoinedPlayer(res.player);
+      joinedPlayerRef.current = res.player;
       setRoomState(res.state);
+      p2pRef.current?.requestHandshake();
       audioEngine.playSfx('playerJoin', res.player.number);
       audioEngine.vibrate([18, 25, 32]);
     });
@@ -533,13 +554,21 @@ export function ControllerScreen({ t, lang }) {
                   <div className="ctrl-name">
                     {isCrown && <CrownIcon className="ctrl-inline-crown" />}
                     <span className="ctrl-name-text">{joinedPlayer.nickname}</span>
-                    <span
+                    <button
+                      type="button"
                       className={`ctrl-link-pill ${p2pActive ? 'ctrl-link-pill--p2p' : ''}`}
-                      title={p2pActive ? 'Direct Wi-Fi P2P active' : 'Relay network connection'}
+                      title={p2pActive ? 'Direct Wi-Fi P2P active' : 'Tap to retry direct P2P'}
+                      onClick={() => {
+                        if (!p2pActive) {
+                          audioEngine.vibrate(10);
+                          p2pRef.current?.requestHandshake();
+                          showToast(lang === 'ko' ? '직접 연결(P2P) 다시 시도 중...' : 'Retrying direct P2P...');
+                        }
+                      }}
                     >
                       <span className="ctrl-link-dot" />
                       {p2pActive ? 'P2P' : 'NET'}
-                    </span>
+                    </button>
                   </div>
                   {isCrown && (
                     <div className="ctrl-crown-status">
