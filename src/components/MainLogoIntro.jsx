@@ -8,7 +8,7 @@ function clamp01(v) {
 
 /**
  * Exact After Effects-style cubic-bezier(x1, y1, x2, y2) solver via Newton-Raphson.
- * Guarantees EXACT 0 at t <= 0 and EXACT 1 at t >= 1 (no asymptotic 0.998 cutoff!).
+ * Guarantees exact 0 at t <= 0 and exact 1 at t >= 1.
  */
 function cubicBezier(x1, y1, x2, y2) {
   const cx = 3 * x1;
@@ -50,11 +50,20 @@ function cubicBezier(x1, y1, x2, y2) {
 }
 
 // Studio-tuned After Effects speed-graph curves
-const AE_WHIP = cubicBezier(0.72, 0.0, 0.14, 1.0);   // Fast whip-glide, buttery zero-wobble settle
-const AE_SILK = cubicBezier(0.22, 1.0, 0.36, 1.0);   // Gentle macro camera pull-back
-const AE_POP = cubicBezier(0.18, 1.24, 0.32, 1.0);   // Single crisp tactile cushion (~1.04 -> 1.00)
+const AE_WHIP = cubicBezier(0.72, 0.0, 0.14, 1.0); // Fast silky whip-glide, zero wobble
+const AE_SILK = cubicBezier(0.22, 1.0, 0.36, 1.0); // Smooth expo deceleration
+const AE_POP = cubicBezier(0.18, 1.24, 0.32, 1.0); // Crisp single tactile cushion
 
-// Short perimeter comic burst lines animated strictly via trim-path strokeDashoffset (ZERO fade!)
+// Upper 'o' matching the exact stacked `oo` (id=158) top ring geometry:
+// center (127.81, 84.98), outer rx=36.28 ry=33.53, inner hole rx=19.78 ry=19.20
+const TOP_O_EXACT_D = [
+  'M 127.81 51.45',
+  'A 36.28 33.53 0 1 1 127.80 51.45 Z',
+  'M 127.75 65.76',
+  'A 19.78 19.20 0 1 0 127.76 65.76 Z',
+].join(' ');
+
+// Short perimeter comic burst lines animated purely via stroke-dashoffset (ZERO fade!)
 const BURST_LINES = [
   { x1: 12, y1: 18, x2: -10, y2: 2, stroke: '#000000', width: 4.2 },
   { x1: 48, y1: 10, x2: 40, y2: -12, stroke: '#F5831F', width: 4.0 },
@@ -68,31 +77,31 @@ const BURST_LINES = [
 }));
 
 /**
- * Studio-grade, one-way, ZERO-fade animated assembly of Win Kim's EXACT PDF `mainLogo`!
- *
- * Key fixes:
- * - Zero-hole pie-wedge masks (`strokeWidth = 2 * radius`) so `c`'s inner arrowhead corner
- *   (`pt 23`, r=6.62) and outer tip (`pt 27`, r=52.80) are 100% sharp and never carved!
- * - `mask-c` starts cleanly inside the open mouth at +27° (before tail +30.67°), sweeping clockwise
- *   through the entire `c` with a sleek `-14deg -> 0deg` rotational follow-through lock-in.
- * - `mask-oo` uses a continuous figure-8 flow: top ring clockwise -> waist -> bottom ring counter-clockwise.
- * - Exact cubic-bezier speed-graph easing (AE_WHIP / AE_SILK / AE_POP), zero opacity fading anywhere!
+ * Showstopper all-directions, ZERO-mask, ZERO-fade logo intro with:
+ * - Raw exact PDF paths (zero clipping on `c` ever!) flying in from ALL 8 off-screen directions.
+ * - Both stacked `o`s flying in SEPARATELY from opposite corners (top-left & bottom-left) and fusing into exact `oo` (158)!
+ * - 4 distinct colored ball personalities:
+ *     Orange: Hyper bouncer (3 parabolic hops + subtle squash)
+ *     Pink:   Graceful figure-skating S-curve dancer
+ *     Blue:   Heavy chill gravity drop + chunky squash + logo-stage micro-jolt!
+ *     Mint:   Shy/sneaky tiptoer (glides in, pauses & peeks, 2 tiny hops, zips home!)
+ * - Real-time Web Audio beat-bounce once settled (synced to actual kick/bass beats of Party Lobby.mp3!).
  */
 export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
   const [phase, setPhase] = useState('idle'); // idle | animating | settled
   const timersRef = useRef([]);
   const rafRef = useRef(null);
 
-  // Direct DOM refs for zero-React-rerender 60fps animation
+  // Intro refs
   const stageRef = useRef(null);
   const i1Ref = useRef(null);
   const lRef = useRef(null);
+  const oTopRef = useRef(null);
+  const oBotRef = useRef(null);
+  const ooFusedRef = useRef(null);
+  const cRef = useRef(null);
   const i2Ref = useRef(null);
-  const oTopArcRef = useRef(null);
-  const oBotArcRef = useRef(null);
-  const cGroupRef = useRef(null);
-  const cArcRef = useRef(null);
-  const oEndArcRef = useRef(null);
+  const oEndRef = useRef(null);
   const eyesRef = useRef(null);
   const orangeRef = useRef(null);
   const blueRef = useRef(null);
@@ -100,18 +109,18 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
   const mintRef = useRef(null);
   const burstRefs = useRef([]);
 
+  // Settled real-time beat-bounce refs
+  const beatLogoRef = useRef(null);
+  const beatBallRefs = useRef([]);
+
   const logo = EXACT_VECTORS.mainLogo;
   const byId = Object.fromEntries(logo.paths.map((p) => [p.id, p]));
-
-  // Zero-hole pie-wedge circumferences (strokeWidth === 2 * r -> fills r=[0 .. 2*r] solidly!)
-  const C_OTOP = 2 * Math.PI * 22;   // covers r=[0..44] around (127.81, 84.98)
-  const C_OBOT = 2 * Math.PI * 24;   // covers r=[0..48] around (127.81, 146.09)
-  const C_C = 2 * Math.PI * 32;      // covers r=[0..64] around (209.68, 144.15)
-  const C_OEND = 2 * Math.PI * 24;   // covers r=[0..48] around (324.88, 146.09)
+  const oBotExact = EXACT_VECTORS.mainLogoSeparateO.oBot;
 
   const LOGO_CX = 188.05;
   const LOGO_CY = 98.56;
 
+  // Intro choreography
   useEffect(() => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
@@ -129,103 +138,161 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
 
     setPhase('animating');
 
-    // Tightly synced audio choreography matching the 3-act After Effects timeline
-    schedule(() => audioEngine.playSfx('letterArrow', 0.94), 30);
-    schedule(() => audioEngine.playSfx('letterArrow', 1.04), 105);
-    schedule(() => audioEngine.playSfx('letterSpin', 0.96), 175);
-    schedule(() => audioEngine.playSfx('letterSpin', 1.04), 270);
-    schedule(() => audioEngine.playSfx('letterArrow', 1.2), 370);
-    schedule(() => audioEngine.playSfx('letterArrow', 1.12), 500);
-    schedule(() => audioEngine.playSfx('letterSpin', 1.16), 580);
-    schedule(() => audioEngine.playSfx('letterSnap', 1.08), 890);
+    // Tightly synced SFX choreography
+    schedule(() => audioEngine.playSfx('letterArrow', 0.92), 30);    // i1 left
+    schedule(() => audioEngine.playSfx('letterArrow', 1.04), 95);    // l top
+    schedule(() => audioEngine.playSfx('letterSpin', 0.95), 160);    // oTop top-left
+    schedule(() => audioEngine.playSfx('letterSpin', 1.06), 240);    // oBot bottom-left
+    schedule(() => audioEngine.playSfx('letterArrow', 1.24), 310);   // c top-right spin
+    schedule(() => audioEngine.playSfx('letterArrow', 1.12), 410);   // i2 bottom
+    schedule(() => audioEngine.playSfx('letterSpin', 1.18), 480);    // oEnd right
+    schedule(() => audioEngine.playSfx('letterSnap', 1.06), 740);    // stacked oo fuse!
 
-    schedule(() => audioEngine.playSfx('ballOrange'), 915);
-    schedule(() => audioEngine.playSfx('ballBlue'), 1055);
-    schedule(() => audioEngine.playSfx('ballPink'), 1185);
-    schedule(() => audioEngine.playSfx('ballMint'), 1335);
+    schedule(() => audioEngine.playSfx('ballOrange'), 880);
+    schedule(() => audioEngine.playSfx('ballPink'), 1060);
+    schedule(() => audioEngine.playSfx('ballBlue'), 1240);
+    schedule(() => audioEngine.playSfx('ballMint'), 1460);
 
-    schedule(() => audioEngine.playSfx('introFanfare'), 1690);
+    schedule(() => audioEngine.playSfx('introFanfare'), 2080);
 
     schedule(() => {
       setPhase('settled');
       if (typeof onAssembled === 'function') onAssembled();
-    }, 2050);
+    }, 2320);
 
     const startTime = performance.now();
 
     const frame = (now) => {
       const elapsed = now - startTime;
 
-      // Master Camera: gentle macro pull-back (1.08 -> 1.00) + single subtle beat-pulse on lock-in
+      // Stage camera: subtle macro settle + heavy Blue-ball landing micro-jolt at 1500ms + beat pulse at 2080ms
       if (stageRef.current) {
-        const camE = AE_SILK(clamp01(elapsed / 1650));
-        let camScale = 1.08 - 0.08 * camE;
-        const camY = 8 * (1 - camE);
+        const camE = AE_SILK(clamp01(elapsed / 1900));
+        let scale = 1.05 - 0.05 * camE;
+        let dy = 0;
 
-        if (elapsed >= 1680 && elapsed <= 1980) {
-          const p = (elapsed - 1680) / 300;
-          camScale *= 1 + 0.03 * Math.sin(p * Math.PI);
+        // Blue heavy thud impact micro-jolt (1500 -> 1660ms)
+        if (elapsed >= 1500 && elapsed <= 1660) {
+          const j = (elapsed - 1500) / 160;
+          dy += 4.2 * Math.sin(j * Math.PI) * (1 - j * 0.4);
+        }
+
+        // Subtle fanfare lock-in pulse (2080 -> 2300ms)
+        if (elapsed >= 2080 && elapsed <= 2300) {
+          const p = (elapsed - 2080) / 220;
+          scale *= 1 + 0.032 * Math.sin(p * Math.PI);
         }
 
         stageRef.current.setAttribute(
           'transform',
-          `translate(${LOGO_CX}, ${LOGO_CY + camY}) scale(${camScale.toFixed(4)}) translate(${-LOGO_CX}, ${-LOGO_CY})`
+          `translate(${LOGO_CX}, ${(LOGO_CY + dy).toFixed(2)}) scale(${scale.toFixed(4)}) translate(${-LOGO_CX}, ${-LOGO_CY})`
         );
       }
 
-      // Act 1 — Overlapping left-to-right typographic wave (AE_WHIP, zero wobble, zero fade)
-      // 1. i1 (0 -> 420ms): crisp upward slide out of clip-i1
+      // --- ACT 1: Letters fly in from ALL directions (zero mask, zero opacity fade!) ---
+      // 1. i1 (far left, 0 -> 460ms)
       if (i1Ref.current) {
-        const e = AE_WHIP(clamp01((elapsed - 0) / 420));
-        i1Ref.current.setAttribute('transform', `translate(0, ${(78 * (1 - e)).toFixed(2)})`);
+        const e = AE_WHIP(clamp01((elapsed - 0) / 460));
+        const dx = -540 * (1 - e);
+        const dy = -40 * (1 - e);
+        const rot = -18 * (1 - e);
+        i1Ref.current.setAttribute(
+          'transform',
+          `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} ${byId[164].cx} ${byId[164].cy})`
+        );
       }
 
-      // 2. l (75 -> 510ms): counterpoint downward glide out of clip-l
+      // 2. l (top, 70 -> 520ms)
       if (lRef.current) {
-        const e = AE_WHIP(clamp01((elapsed - 75) / 435));
-        lRef.current.setAttribute('transform', `translate(0, ${(-114 * (1 - e)).toFixed(2)})`);
+        const e = AE_WHIP(clamp01((elapsed - 70) / 450));
+        const dx = -24 * (1 - e);
+        const dy = -460 * (1 - e);
+        const rot = 8 * (1 - e);
+        lRef.current.setAttribute(
+          'transform',
+          `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} ${byId[157].cx} ${byId[157].cy})`
+        );
       }
 
-      // 3. oo (exact PDF 158) — continuous figure-8: top clockwise -> waist -> bottom counter-clockwise
-      if (oTopArcRef.current) {
-        const e = AE_WHIP(clamp01((elapsed - 155) / 475));
-        oTopArcRef.current.setAttribute('stroke-dashoffset', (C_OTOP * (1 - e)).toFixed(2));
-      }
-      if (oBotArcRef.current) {
-        const e = AE_WHIP(clamp01((elapsed - 250) / 480));
-        oBotArcRef.current.setAttribute('stroke-dashoffset', (C_OBOT * (1 - e)).toFixed(2));
-      }
-
-      // 4. c (exact PDF 163, 350 -> 890ms): zero-hole clockwise arrow sweep + -14deg -> 0deg lock-in!
-      {
-        const e = AE_WHIP(clamp01((elapsed - 350) / 540));
-        if (cArcRef.current) {
-          cArcRef.current.setAttribute('stroke-dashoffset', (C_C * (1 - e)).toFixed(2));
+      // 3 & 4. Separate stacked `o`s fly in from opposite left corners and kiss at 740ms!
+      const ooFused = elapsed >= 740;
+      if (oTopRef.current) {
+        if (ooFused) {
+          oTopRef.current.setAttribute('display', 'none');
+        } else {
+          oTopRef.current.removeAttribute('display');
+          const e = AE_WHIP(clamp01((elapsed - 140) / 500));
+          const dx = -440 * (1 - e);
+          const dy = -380 * (1 - e);
+          const rot = -270 * (1 - e);
+          oTopRef.current.setAttribute(
+            'transform',
+            `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} 127.81 84.98)`
+          );
         }
-        if (cGroupRef.current) {
-          const rot = -14 * (1 - e);
-          cGroupRef.current.setAttribute('transform', `rotate(${rot.toFixed(2)} 209.68 144.15)`);
+      }
+      if (oBotRef.current) {
+        if (ooFused) {
+          oBotRef.current.setAttribute('display', 'none');
+        } else {
+          oBotRef.current.removeAttribute('display');
+          const e = AE_WHIP(clamp01((elapsed - 220) / 500));
+          const dx = -360 * (1 - e);
+          const dy = 420 * (1 - e);
+          const rot = 270 * (1 - e);
+          oBotRef.current.setAttribute(
+            'transform',
+            `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} 127.81 146.09)`
+          );
         }
       }
+      if (ooFusedRef.current) {
+        if (ooFused) ooFusedRef.current.removeAttribute('display');
+        else ooFusedRef.current.setAttribute('display', 'none');
+      }
 
-      // 5. i2 (480 -> 880ms): crisp upward slide out of clip-i2
+      // 5. Raw unclipped `c` (top-right spin sweep, 290 -> 830ms)
+      if (cRef.current) {
+        const e = AE_WHIP(clamp01((elapsed - 290) / 540));
+        const dx = 540 * (1 - e);
+        const dy = -340 * (1 - e);
+        const rot = -360 * (1 - e);
+        cRef.current.setAttribute(
+          'transform',
+          `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} ${byId[163].cx} ${byId[163].cy})`
+        );
+      }
+
+      // 6. i2 (bottom launch, 390 -> 820ms)
       if (i2Ref.current) {
-        const e = AE_WHIP(clamp01((elapsed - 480) / 400));
-        i2Ref.current.setAttribute('transform', `translate(0, ${(78 * (1 - e)).toFixed(2)})`);
+        const e = AE_WHIP(clamp01((elapsed - 390) / 430));
+        const dx = 40 * (1 - e);
+        const dy = 440 * (1 - e);
+        const rot = 14 * (1 - e);
+        i2Ref.current.setAttribute(
+          'transform',
+          `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} ${byId[165].cx} ${byId[165].cy})`
+        );
       }
 
-      // 6. oEnd (exact PDF 159, 560 -> 1020ms): zero-hole clockwise pie-wedge sweep
-      if (oEndArcRef.current) {
-        const e = AE_WHIP(clamp01((elapsed - 560) / 460));
-        oEndArcRef.current.setAttribute('stroke-dashoffset', (C_OEND * (1 - e)).toFixed(2));
+      // 7. oEnd (far right roll-in, 460 -> 940ms)
+      if (oEndRef.current) {
+        const e = AE_WHIP(clamp01((elapsed - 460) / 480));
+        const dx = 540 * (1 - e);
+        const dy = 180 * (1 - e);
+        const rot = -300 * (1 - e);
+        oEndRef.current.setAttribute(
+          'transform',
+          `translate(${dx.toFixed(2)}, ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} ${byId[159].cx} ${byId[159].cy})`
+        );
       }
 
-      // 7. Upper o eyes: clean scale(0 -> 1) (640 -> 840ms) + single crisp wake-up blink (880 -> 1040ms)
+      // Upper o eyes: pop scale(0 -> 1) + one crisp blink
       if (eyesRef.current) {
-        const popE = AE_POP(clamp01((elapsed - 640) / 200));
+        const popE = AE_POP(clamp01((elapsed - 650) / 190));
         let scaleY = popE;
-        if (elapsed >= 880 && elapsed <= 1040) {
-          const b = (elapsed - 880) / 160;
+        if (elapsed >= 860 && elapsed <= 1000) {
+          const b = (elapsed - 860) / 140;
           scaleY = b < 0.5 ? 1 - (b / 0.5) * 0.92 : 0.08 + ((b - 0.5) / 0.5) * 0.92;
         }
         eyesRef.current.setAttribute(
@@ -234,71 +301,145 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
         );
       }
 
-      // Act 2 — 4 distinct clean ball personalities (ZERO fade, ZERO jello wobble!)
-      // Orange (166, 900 -> 1260ms): energetic bullet-drop from above
+      // --- ACT 2: 4 DISTINCT colored ball personalities (ZERO fade!) ---
+      // 1. Orange (166, 860 -> 1360ms): HYPER BOUNCER — 3 parabolic diminishing hops + squash!
       if (orangeRef.current) {
-        const e = AE_POP(clamp01((elapsed - 900) / 360));
         const cx = byId[166].cx;
         const cy = byId[166].cy;
-        const sc = Math.max(0, Math.min(1.06, e));
+        const u = clamp01((elapsed - 860) / 500);
+        const x = -440 * (1 - AE_SILK(u));
+        let y = 0;
+        let sx = 1;
+        let sy = 1;
+        if (elapsed < 860) {
+          y = -200;
+        } else if (u < 0.45) {
+          const h = u / 0.45;
+          y = -145 * (4 * h * (1 - h));
+          if (h > 0.86) {
+            const sq = (h - 0.86) / 0.14;
+            sx = 1 + 0.16 * sq;
+            sy = 1 - 0.14 * sq;
+          }
+        } else if (u < 0.77) {
+          const h = (u - 0.45) / 0.32;
+          y = -58 * (4 * h * (1 - h));
+          if (h < 0.18) {
+            const sq = 1 - h / 0.18;
+            sx = 1 + 0.14 * sq;
+            sy = 1 - 0.12 * sq;
+          }
+        } else if (u < 1) {
+          const h = (u - 0.77) / 0.23;
+          y = -18 * (4 * h * (1 - h));
+          if (h < 0.22) {
+            const sq = 1 - h / 0.22;
+            sx = 1 + 0.08 * sq;
+            sy = 1 - 0.07 * sq;
+          }
+        }
         orangeRef.current.setAttribute(
           'transform',
-          `translate(${cx}, ${(cy - 85 * (1 - e)).toFixed(2)}) scale(${sc.toFixed(4)}) translate(${-cx}, ${-cy})`
+          `translate(${(cx + x).toFixed(2)}, ${(cy + y).toFixed(2)}) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) translate(${-cx}, ${-cy})`
         );
       }
 
-      // Blue (160, 1040 -> 1450ms): grounded weighty glide (zero overshoot)
-      if (blueRef.current) {
-        const e = AE_WHIP(clamp01((elapsed - 1040) / 410));
-        const cx = byId[160].cx;
-        const cy = byId[160].cy;
-        blueRef.current.setAttribute(
-          'transform',
-          `translate(${cx}, ${(cy + 56 * (1 - e)).toFixed(2)}) scale(${e.toFixed(4)}) translate(${-cx}, ${-cy})`
-        );
-      }
-
-      // Pink (167, 1170 -> 1560ms): graceful parabolic arc from upper-right
+      // 2. Pink (167, 1040 -> 1560ms): GRACEFUL DANCER — smooth S-curve figure-skating descent
       if (pinkRef.current) {
-        const e = AE_POP(clamp01((elapsed - 1170) / 390));
         const cx = byId[167].cx;
         const cy = byId[167].cy;
-        const dx = 62 * Math.pow(Math.max(0, 1 - e), 1.4);
-        const dy = -68 * (1 - e);
-        const sc = Math.max(0, Math.min(1.05, e));
+        const u = clamp01((elapsed - 1040) / 520);
+        const e = AE_WHIP(u);
+        const sway = Math.sin(u * Math.PI * 2) * 32 * (1 - u);
+        const x = 420 * (1 - e) + sway;
+        const y = -280 * (1 - AE_SILK(u));
+        const rot = 28 * Math.sin(u * Math.PI * 1.5) * (1 - u);
         pinkRef.current.setAttribute(
           'transform',
-          `translate(${(cx + dx).toFixed(2)}, ${(cy + dy).toFixed(2)}) scale(${sc.toFixed(4)}) translate(${-cx}, ${-cy})`
+          `translate(${(cx + x).toFixed(2)}, ${(cy + y).toFixed(2)}) rotate(${rot.toFixed(2)}) translate(${-cx}, ${-cy})`
         );
       }
 
-      // Mint (156, 1320 -> 1660ms): cheeky horizontal closer from right
+      // 3. Blue (160, 1220 -> 1720ms): HEAVY CHILL THUD — gravity drop (t^2) + chunky squash settle
+      if (blueRef.current) {
+        const cx = byId[160].cx;
+        const cy = byId[160].cy;
+        let y = 0;
+        let sx = 1;
+        let sy = 1;
+        if (elapsed < 1220) {
+          y = -480;
+        } else if (elapsed < 1500) {
+          const g = (elapsed - 1220) / 280;
+          y = -480 * (1 - g * g);
+          // Slight vertical stretch while falling fast
+          sx = 1 - 0.08 * g;
+          sy = 1 + 0.1 * g;
+        } else if (elapsed < 1720) {
+          const s = clamp01((elapsed - 1500) / 220);
+          const impact = Math.pow(1 - s, 2) * Math.cos(s * Math.PI * 1.2);
+          sx = 1 + 0.22 * impact;
+          sy = 1 - 0.20 * impact;
+        }
+        blueRef.current.setAttribute(
+          'transform',
+          `translate(${cx}, ${(cy + y).toFixed(2)}) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) translate(${-cx}, ${-cy})`
+        );
+      }
+
+      // 4. Mint (156, 1440 -> 2060ms): SHY/SNEAKY TIPTOER — glide, pause/peek, 2 tiny hops, zip home!
       if (mintRef.current) {
-        const e = AE_POP(clamp01((elapsed - 1320) / 340));
         const cx = byId[156].cx;
         const cy = byId[156].cy;
-        const sc = Math.max(0, Math.min(1.05, e));
+        let x = 480;
+        let y = 0;
+        let sx = 1;
+        let sy = 1;
+        if (elapsed >= 1440 && elapsed < 1640) {
+          const u = (elapsed - 1440) / 200;
+          x = 480 + (96 - 480) * AE_SILK(u);
+        } else if (elapsed >= 1640 && elapsed < 1770) {
+          // Pause & cheeky shy peek!
+          const p = (elapsed - 1640) / 130;
+          x = 96;
+          y = -6 * Math.sin(p * Math.PI);
+          sx = 1 - 0.06 * Math.sin(p * Math.PI);
+          sy = 1 + 0.06 * Math.sin(p * Math.PI);
+        } else if (elapsed >= 1770 && elapsed < 1870) {
+          const h = (elapsed - 1770) / 100;
+          x = 96 + (54 - 96) * h;
+          y = -20 * (4 * h * (1 - h));
+        } else if (elapsed >= 1870 && elapsed < 1970) {
+          const h = (elapsed - 1870) / 100;
+          x = 54 + (18 - 54) * h;
+          y = -14 * (4 * h * (1 - h));
+        } else if (elapsed >= 1970 && elapsed < 2060) {
+          const z = AE_POP((elapsed - 1970) / 90);
+          x = 18 * (1 - z);
+        } else if (elapsed >= 2060) {
+          x = 0;
+        }
         mintRef.current.setAttribute(
           'transform',
-          `translate(${(cx + 76 * (1 - e)).toFixed(2)}, ${cy}) scale(${sc.toFixed(4)}) translate(${-cx}, ${-cy})`
+          `translate(${(cx + x).toFixed(2)}, ${(cy + y).toFixed(2)}) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) translate(${-cx}, ${-cy})`
         );
       }
 
-      // Act 3 — Zero-fade trim-path perimeter accent bursts (1680 -> 2020ms)
+      // --- ACT 3: Zero-fade trim-path perimeter accent bursts (2060 -> 2310ms) ---
       for (let i = 0; i < BURST_LINES.length; i++) {
         const el = burstRefs.current[i];
         if (!el) continue;
         const len = BURST_LINES[i].len;
-        if (elapsed < 1680 || elapsed > 2020) {
+        if (elapsed < 2060 || elapsed > 2310) {
           el.setAttribute('stroke-dashoffset', len.toFixed(2));
         } else {
-          const u = (elapsed - 1680) / 340;
+          const u = (elapsed - 2060) / 250;
           const offset = u <= 0.5 ? len * (1 - AE_SILK(u * 2)) : -len * AE_WHIP((u - 0.5) * 2);
           el.setAttribute('stroke-dashoffset', offset.toFixed(2));
         }
       }
 
-      if (elapsed < 2040) {
+      if (elapsed < 2320) {
         rafRef.current = requestAnimationFrame(frame);
       }
     };
@@ -311,6 +452,45 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [active, replayKey]);
+
+  // Real-time Web Audio beat-bounce once the Home logo settles!
+  useEffect(() => {
+    if (phase !== 'settled') return;
+    let rafId = null;
+    let last = performance.now();
+
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000));
+      last = now;
+      const { pulse } = audioEngine.sampleBeat(dt);
+
+      if (beatLogoRef.current) {
+        const sx = 1 + 0.042 * pulse;
+        const sy = 1 + 0.055 * pulse;
+        const dy = -5.5 * pulse;
+        beatLogoRef.current.setAttribute(
+          'transform',
+          `translate(${LOGO_CX}, ${(LOGO_CY + dy).toFixed(2)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) translate(${-LOGO_CX}, ${-LOGO_CY})`
+        );
+      }
+
+      // Slight staggered bounce on the 4 hero balls for extra life!
+      const ballWeights = [1.0, 0.85, 0.92, 0.88];
+      for (let i = 0; i < 4; i++) {
+        const bEl = beatBallRefs.current[i];
+        if (!bEl) continue;
+        const by = -4.5 * pulse * ballWeights[i];
+        bEl.setAttribute('transform', `translate(0, ${by.toFixed(2)})`);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [phase]);
 
   const isSettled = phase === 'settled';
   const isIdle = phase === 'idle';
@@ -325,109 +505,9 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
         aria-label="ilo ocio"
         style={{ overflow: 'visible' }}
       >
-        <defs>
-          <clipPath id="clip-i1" clipPathUnits="userSpaceOnUse">
-            <rect x="4" y="45" width="52" height="78" />
-          </clipPath>
-          <clipPath id="clip-l" clipPathUnits="userSpaceOnUse">
-            <rect x="48" y="8" width="52" height="115" />
-          </clipPath>
-          <clipPath id="clip-i2" clipPathUnits="userSpaceOnUse">
-            <rect x="242" y="108" width="50" height="80" />
-          </clipPath>
-          <clipPath id="clip-oo-top" clipPathUnits="userSpaceOnUse">
-            <rect x="76" y="40" width="104" height="74" />
-          </clipPath>
-          <clipPath id="clip-oo-bot" clipPathUnits="userSpaceOnUse">
-            <rect x="76" y="111" width="104" height="85" />
-          </clipPath>
-
-          {/* Zero-hole figure-8 mask for stacked `oo` (exact PDF path 158) */}
-          <mask id="mask-oo" maskUnits="userSpaceOnUse" x="76" y="40" width="104" height="156">
-            <rect x="76" y="40" width="104" height="156" fill="#000000" />
-            <g clipPath="url(#clip-oo-top)">
-              <circle
-                ref={oTopArcRef}
-                cx="127.81"
-                cy="84.98"
-                r="22"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="44"
-                strokeLinecap="butt"
-                strokeDasharray={C_OTOP}
-                strokeDashoffset={C_OTOP}
-                transform="rotate(-90 127.81 84.98)"
-              />
-            </g>
-            <g clipPath="url(#clip-oo-bot)">
-              <circle
-                ref={oBotArcRef}
-                cx="127.81"
-                cy="146.09"
-                r="24"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="48"
-                strokeLinecap="butt"
-                strokeDasharray={C_OBOT}
-                strokeDashoffset={C_OBOT}
-                transform="translate(255.62, 0) scale(-1, 1) rotate(-90 127.81 146.09)"
-              />
-            </g>
-          </mask>
-
-          {/* Zero-hole pie-wedge mask for `c` (163): covers r=[0..64], starts cleanly inside mouth at +27deg! */}
-          <mask id="mask-c" maskUnits="userSpaceOnUse" x="144" y="78" width="132" height="132">
-            <rect x="144" y="78" width="132" height="132" fill="#000000" />
-            <circle
-              ref={cArcRef}
-              cx="209.68"
-              cy="144.15"
-              r="32"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="64"
-              strokeLinecap="butt"
-              strokeDasharray={C_C}
-              strokeDashoffset={C_C}
-              transform="rotate(27 209.68 144.15)"
-            />
-          </mask>
-
-          {/* Zero-hole pie-wedge mask for closing `o` (159): covers r=[0..48] */}
-          <mask id="mask-oend" maskUnits="userSpaceOnUse" x="274" y="96" width="102" height="100">
-            <rect x="274" y="96" width="102" height="100" fill="#000000" />
-            <circle
-              ref={oEndArcRef}
-              cx="324.88"
-              cy="146.09"
-              r="24"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="48"
-              strokeLinecap="butt"
-              strokeDasharray={C_OEND}
-              strokeDashoffset={C_OEND}
-              transform="rotate(-90 324.88 146.09)"
-            />
-          </mask>
-        </defs>
-
-        <style>{`
-          .ex-bob-1 { animation: exBob 2.6s ease-in-out infinite; transform-origin: ${byId[166].cx}px ${byId[166].cy}px; }
-          .ex-bob-2 { animation: exBob 3.1s ease-in-out 0.4s infinite; transform-origin: ${byId[167].cx}px ${byId[167].cy}px; }
-          .ex-bob-3 { animation: exBob 3.5s ease-in-out 0.8s infinite; transform-origin: ${byId[160].cx}px ${byId[160].cy}px; }
-          .ex-bob-4 { animation: exBob 2.9s ease-in-out 1.1s infinite; transform-origin: ${byId[156].cx}px ${byId[156].cy}px; }
-          @keyframes exBob {
-            0%, 100% { transform: translateY(0); }
-            50%      { transform: translateY(-2.4px); }
-          }
-        `}</style>
-
         {isSettled ? (
-          /* Pure raw exact PDF vectors with zero mask overhead once settled */
-          <g>
+          /* Pure raw exact PDF vectors bouncing live to the beat of Party Lobby.mp3! */
+          <g ref={beatLogoRef}>
             <path d={byId[164].d} fill="#000000" fillRule="evenodd" />
             <path d={byId[157].d} fill="#000000" fillRule="evenodd" />
             <path d={byId[158].d} fill="#000000" fillRule="evenodd" />
@@ -436,60 +516,36 @@ export function MainLogoIntro({ active, replayKey = 0, onAssembled }) {
             <path d={byId[163].d} fill="#000000" fillRule="evenodd" />
             <path d={byId[165].d} fill="#000000" fillRule="evenodd" />
             <path d={byId[159].d} fill="#000000" fillRule="evenodd" />
-            <g className="ex-bob-1"><path d={byId[166].d} fill="#F5831F" /></g>
-            <g className="ex-bob-2"><path d={byId[167].d} fill="#EF477A" /></g>
-            <g className="ex-bob-3"><path d={byId[160].d} fill="#4F66B0" /></g>
-            <g className="ex-bob-4"><path d={byId[156].d} fill="#7AC79B" /></g>
+            <g ref={(el) => (beatBallRefs.current[0] = el)}><path d={byId[166].d} fill="#F5831F" /></g>
+            <g ref={(el) => (beatBallRefs.current[1] = el)}><path d={byId[167].d} fill="#EF477A" /></g>
+            <g ref={(el) => (beatBallRefs.current[2] = el)}><path d={byId[160].d} fill="#4F66B0" /></g>
+            <g ref={(el) => (beatBallRefs.current[3] = el)}><path d={byId[156].d} fill="#7AC79B" /></g>
           </g>
         ) : !isIdle ? (
-          /* Clean 3-act After Effects reveal: ZERO opacity fade, ZERO wobble, zero-hole masks */
-          <g
-            ref={stageRef}
-            transform={`translate(${LOGO_CX}, ${LOGO_CY + 8}) scale(1.08) translate(${-LOGO_CX}, ${-LOGO_CY})`}
-          >
-            <g clipPath="url(#clip-i1)">
-              <path ref={i1Ref} d={byId[164].d} fill="#000000" fillRule="evenodd" transform="translate(0, 78)" />
-            </g>
-            <g clipPath="url(#clip-l)">
-              <path ref={lRef} d={byId[157].d} fill="#000000" fillRule="evenodd" transform="translate(0, -114)" />
-            </g>
-            <path d={byId[158].d} fill="#000000" fillRule="evenodd" mask="url(#mask-oo)" />
+          /* All-directions raw-vector intro: separate `o`s, unclipped `c`, 4 ball personalities, ZERO fade! */
+          <g ref={stageRef}>
+            <path ref={i1Ref} d={byId[164].d} fill="#000000" fillRule="evenodd" transform="translate(-540, -40)" />
+            <path ref={lRef} d={byId[157].d} fill="#000000" fillRule="evenodd" transform="translate(-24, -460)" />
+
+            {/* Separate stacked `o`s fly in from opposite corners, then fuse cleanly into exact PDF 158! */}
+            <path ref={oTopRef} d={TOP_O_EXACT_D} fill="#000000" fillRule="evenodd" transform="translate(-440, -380)" />
+            <path ref={oBotRef} d={oBotExact.d} fill="#000000" fillRule="evenodd" transform="translate(-360, 420)" />
+            <path ref={ooFusedRef} d={byId[158].d} fill="#000000" fillRule="evenodd" display="none" />
+
             <g ref={eyesRef} transform="translate(131, 88) scale(0, 0) translate(-131, -88)">
               <path d={byId[161].d} fill="#000000" />
               <path d={byId[162].d} fill="#000000" />
             </g>
-            <g ref={cGroupRef} transform="rotate(-14 209.68 144.15)">
-              <path d={byId[163].d} fill="#000000" fillRule="evenodd" mask="url(#mask-c)" />
-            </g>
-            <g clipPath="url(#clip-i2)">
-              <path ref={i2Ref} d={byId[165].d} fill="#000000" fillRule="evenodd" transform="translate(0, 78)" />
-            </g>
-            <path d={byId[159].d} fill="#000000" fillRule="evenodd" mask="url(#mask-oend)" />
 
-            <path
-              ref={orangeRef}
-              d={byId[166].d}
-              fill="#F5831F"
-              transform={`translate(${byId[166].cx}, ${byId[166].cy - 85}) scale(0) translate(${-byId[166].cx}, ${-byId[166].cy})`}
-            />
-            <path
-              ref={blueRef}
-              d={byId[160].d}
-              fill="#4F66B0"
-              transform={`translate(${byId[160].cx}, ${byId[160].cy + 56}) scale(0) translate(${-byId[160].cx}, ${-byId[160].cy})`}
-            />
-            <path
-              ref={pinkRef}
-              d={byId[167].d}
-              fill="#EF477A"
-              transform={`translate(${byId[167].cx + 62}, ${byId[167].cy - 68}) scale(0) translate(${-byId[167].cx}, ${-byId[167].cy})`}
-            />
-            <path
-              ref={mintRef}
-              d={byId[156].d}
-              fill="#7AC79B"
-              transform={`translate(${byId[156].cx + 76}, ${byId[156].cy}) scale(0) translate(${-byId[156].cx}, ${-byId[156].cy})`}
-            />
+            {/* Raw unclipped `c` sweeping in from top-right! */}
+            <path ref={cRef} d={byId[163].d} fill="#000000" fillRule="evenodd" transform="translate(540, -340)" />
+            <path ref={i2Ref} d={byId[165].d} fill="#000000" fillRule="evenodd" transform="translate(40, 440)" />
+            <path ref={oEndRef} d={byId[159].d} fill="#000000" fillRule="evenodd" transform="translate(540, 180)" />
+
+            <path ref={orangeRef} d={byId[166].d} fill="#F5831F" transform="translate(-440, -200)" />
+            <path ref={pinkRef} d={byId[167].d} fill="#EF477A" transform="translate(420, -280)" />
+            <path ref={blueRef} d={byId[160].d} fill="#4F66B0" transform="translate(0, -480)" />
+            <path ref={mintRef} d={byId[156].d} fill="#7AC79B" transform="translate(480, 0)" />
 
             {/* Zero-fade trim-path lock-in accent burst */}
             <g strokeLinecap="round" fill="none">

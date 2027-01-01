@@ -462,9 +462,8 @@ export function ControllerScreen({ t, lang }) {
           <div className="ctrl-join">
             <form className="ctrl-join-card" onSubmit={handleJoin}>
               <MascotFace
-                useExactMascot
-                ringColor="#FFFFFF"
-                eyeColor="#FFFFFF"
+                ringColor="#0F172A"
+                eyeColor="#0F172A"
                 className="ctrl-join-mascot"
               />
               <div className="ctrl-join-title">ilo ocio</div>
@@ -524,8 +523,8 @@ export function ControllerScreen({ t, lang }) {
                 <div
                   className="ctrl-num-badge"
                   style={{
-                    background: color ? color.hex : '#222735',
-                    color: color ? color.text : '#F3F5F9',
+                    background: color ? color.hex : '#0F172A',
+                    color: color ? color.text : '#FFFFFF',
                   }}
                 >
                   {joinedPlayer.number}
@@ -599,7 +598,6 @@ export function ControllerScreen({ t, lang }) {
 
               <div className="mac-trackpad-watermark">
                 <MascotFace
-                  useExactMascot
                   ringColor="#FFFFFF"
                   eyeColor="#FFFFFF"
                   className="mac-trackpad-watermark-face"

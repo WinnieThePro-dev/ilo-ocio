@@ -1,42 +1,21 @@
 import React from 'react';
 import { EXACT_VECTORS } from '../data/exactVectors.js';
 
-// Exact signature ilo ocio mascot face extracted straight from Win Kim's ilo_ocio.pdf!
-// - When used as the standalone mascot icon (useExactMascot=true), renders the EXACT squishy thick donut ring + exact tilted round eyes!
+// ALWAYS renders Win Kim's exact signature ilo ocio mascot face extracted straight from ilo_ocio.pdf!
+// No non-design fallback circle face exists anywhere.
 export function MascotFace({
-  fill = '#FFFFFF',
   ringColor = '#000000',
   eyeColor = '#000000',
-  ringWidth = 0,
-  useExactMascot = false,
   className = '',
   style = {},
 }) {
-  if (useExactMascot) {
-    const m = EXACT_VECTORS.mascot;
-    return (
-      <svg viewBox={m.viewBox} className={className} style={style} aria-hidden="true">
-        {/* Path 0 is the exact squishy thick donut ring; paths 1 & 2 are the exact tilted round eyes */}
-        <path d={m.paths[0].d} fill={ringColor} fillRule="evenodd" />
-        <path d={m.paths[1].d} fill={eyeColor} />
-        <path d={m.paths[2].d} fill={eyeColor} />
-      </svg>
-    );
-  }
-
-  const r = ringWidth > 0 ? 50 - ringWidth / 2 : 49;
+  const m = EXACT_VECTORS.mascot;
   return (
-    <svg viewBox="0 0 100 100" className={className} style={style} aria-hidden="true">
-      <circle
-        cx="50"
-        cy="50"
-        r={r}
-        fill={fill}
-        stroke={ringWidth > 0 ? ringColor : 'none'}
-        strokeWidth={ringWidth}
-      />
-      <circle cx="42.2" cy="52.4" r="4.4" fill={eyeColor} />
-      <circle cx="57.8" cy="48.1" r="4.4" fill={eyeColor} />
+    <svg viewBox={m.viewBox} className={className} style={style} aria-hidden="true">
+      {/* Path 0 is the exact squishy thick donut ring; paths 1 & 2 are the exact tilted round eyes */}
+      <path d={m.paths[0].d} fill={ringColor} fillRule="evenodd" />
+      <path d={m.paths[1].d} fill={eyeColor} />
+      <path d={m.paths[2].d} fill={eyeColor} />
     </svg>
   );
 }

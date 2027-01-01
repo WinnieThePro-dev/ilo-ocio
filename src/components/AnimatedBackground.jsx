@@ -1,24 +1,23 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 // Uniform stroke thickness (11.5px on 100×100 viewBox) across ALL floating symbols!
-// All symbols draw solid #000 inside ONE shared .bg-symbols-layer (opacity + soft blur),
-// so even crossing shapes NEVER darken where they overlap!
+// All symbols draw solid #000 inside ONE shared .bg-symbols-layer (half-res scaled 2x + opacity + soft blur),
+// so even crossing shapes NEVER darken where they overlap and GPU load stays feather-light!
 const STROKE = 11.5;
 
-// 10 massive, ultra-slow symbols drifting cleanly in and out of the screen edges!
-// Note: .bg-symbols-layer is 50%×50% scaled 2× for lightweight GPU blur, so on-screen size is 2× listed size (240px–660px!).
+// 10 massive, slow, peacefully bouncing symbols (half-res sizes -> rendered 2x larger on screen: 240px–660px!)
 const FLOATING_ITEMS = [
-  { kind: 'num', val: '6', top: '-22%', left: '-18%', size: 'clamp(145px, 19.5vw, 330px)', r0: -18, r1: 12,  dur: 175, delay: -22, ax: '14vw',  ay: '10vh',  bx: '6vw',   by: '14vh' },
-  { kind: 'num', val: '5', top: '-26%', left: '54%',  size: 'clamp(145px, 19.5vw, 325px)', r0: -20, r1: 10,  dur: 195, delay: -68, ax: '-13vw', ay: '12vh',  bx: '14vw',  by: '9vh' },
-  { kind: 'mascot',        top: '18%',  left: '-24%', size: 'clamp(150px, 20vw, 330px)',   r0: -12, r1: 16,  dur: 220, delay: -44, ax: '16vw',  ay: '-9vh',  bx: '10vw',  by: '12vh' },
-  { kind: 'crown',         top: '12%',  left: '34%',  size: 'clamp(120px, 16vw, 265px)',   r0: -14, r1: 12,  dur: 185, delay: -90, ax: '12vw',  ay: '11vh',  bx: '-14vw', by: '-9vh' },
-  { kind: 'music',         top: '16%',  left: '78%',  size: 'clamp(122px, 16vw, 270px)',   r0: 14,  r1: -16, dur: 205, delay: -120, ax: '-15vw', ay: '10vh', bx: '9vw',   by: '-11vh' },
+  { kind: 'num', val: '6', fx: 0.08, fy: 0.14, size: 'clamp(145px, 19.5vw, 330px)', vx: 7.2,  vy: 5.1,  r0: -18, omega: 1.1 },
+  { kind: 'num', val: '5', fx: 0.72, fy: 0.10, size: 'clamp(145px, 19.5vw, 325px)', vx: -6.4, vy: 5.8,  r0: -16, omega: -0.9 },
+  { kind: 'mascot',        fx: 0.14, fy: 0.56, size: 'clamp(150px, 20vw, 330px)',   vx: 6.1,  vy: -4.9, r0: -12, omega: 0.8 },
+  { kind: 'crown',         fx: 0.42, fy: 0.24, size: 'clamp(120px, 16vw, 265px)',   vx: 8.1,  vy: 4.4,  r0: -14, omega: 1.3 },
+  { kind: 'music',         fx: 0.88, fy: 0.34, size: 'clamp(122px, 16vw, 270px)',   vx: -7.5, vy: 4.6,  r0: 14,  omega: -1.2 },
 
-  { kind: 'num', val: '2', top: '44%',  left: '10%',  size: 'clamp(145px, 19vw, 320px)',   r0: -16, r1: 14,  dur: 235, delay: -18, ax: '16vw',  ay: '-12vh', bx: '-12vw', by: '11vh' },
-  { kind: 'refresh',       top: '50%',  left: '76%',  size: 'clamp(148px, 19.5vw, 326px)', r0: -16, r1: 24,  dur: 215, delay: -84, ax: '-16vw', ay: '-13vh', bx: '10vw',  by: '9vh' },
-  { kind: 'num', val: '1', top: '76%',  left: '-14%', size: 'clamp(146px, 19.5vw, 328px)', r0: -22, r1: -2,  dur: 190, delay: -54, ax: '15vw',  ay: '-14vh', bx: '9vw',   by: '8vh' },
-  { kind: 'num', val: '8', top: '80%',  left: '48%',  size: 'clamp(146px, 19.5vw, 328px)', r0: 16,  r1: -14, dur: 160, delay: -102, ax: '-14vw', ay: '-12vh', bx: '12vw', by: '9vh' },
-  { kind: 'pencil',        top: '74%',  left: '84%',  size: 'clamp(124px, 16vw, 270px)',   r0: -22, r1: 8,   dur: 150, delay: -36, ax: '-15vw', ay: '-13vh', bx: '-8vw',  by: '-14vh' },
+  { kind: 'num', val: '2', fx: 0.46, fy: 0.62, size: 'clamp(145px, 19vw, 320px)',   vx: -5.8, vy: -5.2, r0: -16, omega: 0.7 },
+  { kind: 'refresh',       fx: 0.86, fy: 0.72, size: 'clamp(148px, 19.5vw, 326px)', vx: -6.8, vy: -4.7, r0: -12, omega: 1.4 },
+  { kind: 'num', val: '1', fx: 0.04, fy: 0.88, size: 'clamp(146px, 19.5vw, 328px)', vx: 7.4,  vy: -5.6, r0: -20, omega: -1.0 },
+  { kind: 'num', val: '8', fx: 0.62, fy: 0.90, size: 'clamp(146px, 19.5vw, 328px)', vx: -5.9, vy: -6.2, r0: 16,  omega: 0.9 },
+  { kind: 'pencil',        fx: 0.92, fy: 0.92, size: 'clamp(124px, 16vw, 270px)',   vx: -8.0, vy: -5.1, r0: -22, omega: -1.3 },
 ];
 
 // Small crisp colored confetti dots matching the 4 hero colors (PDF Panel 2) — slow & calm
@@ -117,38 +116,150 @@ function SymbolGlyph({ item }) {
           />
         </svg>
       );
-    case 'clock':
-      return (
-        <svg viewBox="0 0 100 100" fill="none">
-          <circle cx="50" cy="54" r="31" stroke="#000000" strokeWidth={STROKE} />
-          <path d="M50 38 V54 L62 62" stroke="#000000" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round" />
-          <line x1="38" y1="14" x2="62" y2="14" stroke="#000000" strokeWidth={STROKE} strokeLinecap="round" />
-        </svg>
-      );
-    case 'star':
-      return (
-        <svg viewBox="0 0 100 100" fill="none">
-          <path
-            d="M50 14 L61 38 L86 41 L67 59 L72 84 L50 71 L28 84 L33 59 L14 41 L39 38 Z"
-            stroke="#000000"
-            strokeWidth={STROKE}
-            strokeLinejoin="round"
-          />
-        </svg>
-      );
-    case 'dpad':
-      return (
-        <svg viewBox="0 0 100 100" fill="none">
-          <line x1="50" y1="18" x2="50" y2="82" stroke="#000000" strokeWidth={STROKE + 2} strokeLinecap="round" />
-          <line x1="18" y1="50" x2="82" y2="50" stroke="#000000" strokeWidth={STROKE + 2} strokeLinecap="round" />
-        </svg>
-      );
     default:
       return null;
   }
 }
 
 export function AnimatedBackground({ calm = false }) {
+  const layerRef = useRef(null);
+  const symbolElsRef = useRef([]);
+
+  // Slow, smooth 2D elastic collision physics so giant background icons gently bounce off each other!
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+
+    let W = Math.max(320, layer.clientWidth || window.innerWidth * 0.5);
+    let H = Math.max(200, layer.clientHeight || window.innerHeight * 0.5);
+
+    const bodies = FLOATING_ITEMS.map((item, i) => {
+      const el = symbolElsRef.current[i];
+      const sizePx = el ? el.offsetWidth || 160 : 160;
+      return {
+        x: item.fx * W,
+        y: item.fy * H,
+        vx: item.vx,
+        vy: item.vy,
+        r: sizePx * 0.44,
+        halfSize: sizePx * 0.5,
+        rot: item.r0,
+        omega: item.omega,
+      };
+    });
+
+    const onResize = () => {
+      W = Math.max(320, layer.clientWidth || window.innerWidth * 0.5);
+      H = Math.max(200, layer.clientHeight || window.innerHeight * 0.5);
+      for (let i = 0; i < bodies.length; i++) {
+        const el = symbolElsRef.current[i];
+        const sizePx = el ? el.offsetWidth || 160 : 160;
+        bodies[i].r = sizePx * 0.44;
+        bodies[i].halfSize = sizePx * 0.5;
+      }
+    };
+    window.addEventListener('resize', onResize);
+
+    let rafId = null;
+    let last = performance.now();
+
+    const clampSpeed = (b) => {
+      const spd = Math.hypot(b.vx, b.vy);
+      if (spd < 4.0) {
+        const scale = 4.0 / (spd || 1);
+        b.vx = (spd ? b.vx : 1) * scale;
+        b.vy = (spd ? b.vy : 0.6) * scale;
+      } else if (spd > 11.0) {
+        const scale = 11.0 / spd;
+        b.vx *= scale;
+        b.vy *= scale;
+      }
+    };
+
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000));
+      last = now;
+
+      // Integrate positions & gently reverse at soft off-screen margins
+      for (let i = 0; i < bodies.length; i++) {
+        const b = bodies[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.rot += b.omega * dt;
+
+        const margin = b.r * 0.55;
+        if (b.x < -margin) {
+          b.x = -margin;
+          b.vx = Math.abs(b.vx);
+        } else if (b.x > W + margin) {
+          b.x = W + margin;
+          b.vx = -Math.abs(b.vx);
+        }
+        if (b.y < -margin) {
+          b.y = -margin;
+          b.vy = Math.abs(b.vy);
+        } else if (b.y > H + margin) {
+          b.y = H + margin;
+          b.vy = -Math.abs(b.vy);
+        }
+      }
+
+      // Smooth elastic pairwise bounces (45 pairs — basically free!)
+      const restitution = 0.92;
+      for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i];
+        for (let j = i + 1; j < bodies.length; j++) {
+          const b = bodies[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = (a.r + b.r) * 0.88;
+          if (dist < minDist && dist > 0.001) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = (minDist - dist) * 0.5;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+
+            const rvx = b.vx - a.vx;
+            const rvy = b.vy - a.vy;
+            const velAlongNormal = rvx * nx + rvy * ny;
+            if (velAlongNormal < 0) {
+              const imp = (-(1 + restitution) * velAlongNormal) * 0.5;
+              a.vx -= imp * nx;
+              a.vy -= imp * ny;
+              b.vx += imp * nx;
+              b.vy += imp * ny;
+              // Gently nudge spin on soft glance
+              a.omega = Math.max(-2.2, Math.min(2.2, a.omega - ny * 0.15));
+              b.omega = Math.max(-2.2, Math.min(2.2, b.omega + ny * 0.15));
+              clampSpeed(a);
+              clampSpeed(b);
+            }
+          }
+        }
+      }
+
+      // Direct GPU transform writes (zero React re-renders!)
+      for (let i = 0; i < bodies.length; i++) {
+        const el = symbolElsRef.current[i];
+        if (!el) continue;
+        const b = bodies[i];
+        el.style.transform = `translate3d(${(b.x - b.halfSize).toFixed(1)}px, ${(b.y - b.halfSize).toFixed(1)}px, 0) rotate(${b.rot.toFixed(1)}deg)`;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
   return (
     <div className="bg-canvas" aria-hidden="true">
       <div className="bg-blob bg-blob--mint" />
@@ -158,25 +269,16 @@ export function AnimatedBackground({ calm = false }) {
       <div className="bg-halftone" />
       <div className="bg-halftone-corners" />
       <div className="bg-symbols" style={{ opacity: calm ? 0.65 : 1 }}>
-        {/* Single flattened opacity + cinematic soft blur layer: ZERO dark overlap! */}
-        <div className="bg-symbols-layer">
+        {/* Single flattened opacity + soft blur layer scaled 2x: ZERO dark overlap! */}
+        <div ref={layerRef} className="bg-symbols-layer">
           {FLOATING_ITEMS.map((item, idx) => (
             <div
               key={idx}
+              ref={(el) => (symbolElsRef.current[idx] = el)}
               className="bg-symbol"
               style={{
-                top: item.top,
-                left: item.left,
                 width: item.size,
                 height: item.size,
-                '--r0': `${item.r0}deg`,
-                '--r1': `${item.r1}deg`,
-                '--dur': `${item.dur}s`,
-                '--delay': `${item.delay}s`,
-                '--ax': item.ax,
-                '--ay': item.ay,
-                '--bx': item.bx,
-                '--by': item.by,
               }}
             >
               <SymbolGlyph item={item} />

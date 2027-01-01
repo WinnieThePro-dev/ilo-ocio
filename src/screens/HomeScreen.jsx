@@ -19,15 +19,16 @@ export function HomeScreen({
   const [buttonsReady, setButtonsReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [tvFocus, setTvFocus] = useState('start'); // start | about | settings | replay | lang
 
-  // Play the assembly fresh & let the orchestral fanfare land before starting the upgraded Home BGM!
+  // Play the assembly fresh & let the orchestral fanfare land before starting Party Lobby.mp3!
   useEffect(() => {
     if (entered) {
       setIntroActive(true);
       setButtonsReady(false);
       const bgmTimer = setTimeout(() => {
         audioEngine.startBgm('home');
-      }, 2050);
+      }, 2320);
       return () => clearTimeout(bgmTimer);
     }
   }, [entered, replayKey]);
@@ -43,10 +44,18 @@ export function HomeScreen({
     }, 280);
   };
 
+  // Allow Enter / Space / Arrow keys / Remote to pass the Tap-to-Play gate!
   useEffect(() => {
     if (entered) return;
     const onKey = (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (
+        e.key === 'Enter' ||
+        e.key === ' ' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
         e.preventDefault();
         handleEnter();
       }
@@ -57,6 +66,7 @@ export function HomeScreen({
 
   const handleAssembled = () => {
     setButtonsReady(true);
+    setTvFocus('start');
     audioEngine.playSfx('btnPop', 0);
     setTimeout(() => audioEngine.playSfx('btnPop', 1), 90);
     setTimeout(() => audioEngine.playSfx('btnPop', 2), 160);
@@ -75,6 +85,59 @@ export function HomeScreen({
     audioEngine.playSfx('toggle', true);
   };
 
+  // TV Remote / Arrow-Key navigation (zero mouse needed!)
+  useEffect(() => {
+    if (!entered || !buttonsReady || settingsOpen || aboutOpen) return;
+
+    const onKey = (e) => {
+      const k = e.key;
+      const moveFocus = (next) => {
+        if (next !== tvFocus) {
+          setTvFocus(next);
+          audioEngine.playSfx('hover');
+        }
+      };
+
+      if (k === 'ArrowDown' || k === 's' || k === 'S') {
+        e.preventDefault();
+        if (tvFocus === 'replay') moveFocus('start');
+        else if (tvFocus === 'lang') moveFocus('start');
+        else if (tvFocus === 'start') moveFocus('about');
+      } else if (k === 'ArrowUp' || k === 'w' || k === 'W') {
+        e.preventDefault();
+        if (tvFocus === 'about' || tvFocus === 'settings') moveFocus('start');
+        else if (tvFocus === 'start') moveFocus('replay');
+      } else if (k === 'ArrowRight' || k === 'd' || k === 'D') {
+        e.preventDefault();
+        if (tvFocus === 'about') moveFocus('settings');
+        else if (tvFocus === 'replay') moveFocus('lang');
+      } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
+        e.preventDefault();
+        if (tvFocus === 'settings') moveFocus('about');
+        else if (tvFocus === 'lang') moveFocus('replay');
+      } else if (k === 'Enter' || k === ' ') {
+        e.preventDefault();
+        if (tvFocus === 'start') {
+          audioEngine.playSfx('startPress');
+          onStart();
+        } else if (tvFocus === 'about') {
+          audioEngine.playSfx('modalOpen');
+          setAboutOpen(true);
+        } else if (tvFocus === 'settings') {
+          audioEngine.playSfx('modalOpen');
+          setSettingsOpen(true);
+        } else if (tvFocus === 'replay') {
+          handleReplayIntro();
+        } else if (tvFocus === 'lang') {
+          quickToggleLang();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [entered, buttonsReady, settingsOpen, aboutOpen, tvFocus, prefs.lang]);
+
   return (
     <>
       {/* Sleek black Tap-to-Play gate to unlock Web Audio reliably */}
@@ -88,7 +151,7 @@ export function HomeScreen({
           aria-label={t('tapToEnter')}
         >
           <div className="enter-mascot-wrap">
-            <MascotFace useExactMascot ringColor="#FFFFFF" eyeColor="#FFFFFF" />
+            <MascotFace ringColor="#FFFFFF" eyeColor="#FFFFFF" />
           </div>
           <div className="enter-cta">
             {t('tapToEnter')}
@@ -103,7 +166,8 @@ export function HomeScreen({
           <button
             type="button"
             id="replay-intro-btn"
-            className="top-mini-pill"
+            className={`top-mini-pill ${tvFocus === 'replay' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setTvFocus('replay')}
             onClick={handleReplayIntro}
             title={t('replayIntro')}
           >
@@ -112,14 +176,15 @@ export function HomeScreen({
           <button
             type="button"
             id="quick-lang-btn"
-            className="top-mini-pill"
+            className={`top-mini-pill ${tvFocus === 'lang' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setTvFocus('lang')}
             onClick={quickToggleLang}
           >
             {prefs.lang === 'en' ? '한국어' : 'EN'}
           </button>
         </div>
 
-        {/* Animated Main Logo Assembly */}
+        {/* Animated Main Logo Assembly + Real-Time Music Beat Bounce */}
         <MainLogoIntro
           active={introActive}
           replayKey={replayKey}
@@ -131,8 +196,11 @@ export function HomeScreen({
           <button
             type="button"
             id="home-start-btn"
-            className={`pill-btn home-btn-start ${buttonsReady ? 'home-btn-start--visible' : ''}`}
-            onMouseEnter={() => audioEngine.playSfx('hover')}
+            className={`pill-btn home-btn-start ${buttonsReady ? 'home-btn-start--visible' : ''} ${tvFocus === 'start' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => {
+              setTvFocus('start');
+              audioEngine.playSfx('hover');
+            }}
             onClick={() => {
               audioEngine.playSfx('startPress');
               onStart();
@@ -145,8 +213,11 @@ export function HomeScreen({
             <button
               type="button"
               id="home-about-btn"
-              className={`pill-btn home-btn-sub home-btn-sub--about ${buttonsReady ? 'is-visible' : ''}`}
-              onMouseEnter={() => audioEngine.playSfx('hover')}
+              className={`pill-btn home-btn-sub home-btn-sub--about ${buttonsReady ? 'is-visible' : ''} ${tvFocus === 'about' ? 'tv-focused' : ''}`}
+              onMouseEnter={() => {
+                setTvFocus('about');
+                audioEngine.playSfx('hover');
+              }}
               onClick={() => {
                 audioEngine.playSfx('modalOpen');
                 setAboutOpen(true);
@@ -158,8 +229,11 @@ export function HomeScreen({
             <button
               type="button"
               id="home-settings-btn"
-              className={`pill-btn home-btn-sub home-btn-sub--settings ${buttonsReady ? 'is-visible' : ''}`}
-              onMouseEnter={() => audioEngine.playSfx('hover')}
+              className={`pill-btn home-btn-sub home-btn-sub--settings ${buttonsReady ? 'is-visible' : ''} ${tvFocus === 'settings' ? 'tv-focused' : ''}`}
+              onMouseEnter={() => {
+                setTvFocus('settings');
+                audioEngine.playSfx('hover');
+              }}
               onClick={() => {
                 audioEngine.playSfx('modalOpen');
                 setSettingsOpen(true);
@@ -168,6 +242,10 @@ export function HomeScreen({
               {t('settings')}
             </button>
           </div>
+        </div>
+
+        <div className={`tv-nav-hint ${buttonsReady ? 'tv-nav-hint--visible' : ''}`}>
+          {t('tvNavHint')}
         </div>
       </main>
 

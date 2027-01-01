@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { audioEngine } from '../audio/audioEngine.js';
 import { GlobeIcon, MusicIcon, SfxIcon } from './GameIcons.jsx';
 
@@ -27,7 +27,7 @@ function SwitchToggle({ isOn, onToggle, labelOn, labelOff, ariaLabel }) {
 }
 
 export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
-  if (!open) return null;
+  const [focusIdx, setFocusIdx] = useState(0); // 0: Language | 1: Music | 2: SFX | 3: Done
 
   const toggle = (key) => {
     const nextVal = !prefs[key];
@@ -44,6 +44,49 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
     onUpdatePrefs({ lang });
     audioEngine.playSfx('click');
   };
+
+  useEffect(() => {
+    if (!open) return;
+    setFocusIdx(0);
+  }, [open]);
+
+  // TV Remote / Arrow-key navigation inside Settings modal
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        audioEngine.playSfx('modalClose');
+        onClose();
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        setFocusIdx((i) => (i + 1) % 4);
+        audioEngine.playSfx('hover');
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        setFocusIdx((i) => (i + 3) % 4);
+        audioEngine.playSfx('hover');
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'a' || e.key === 'd') {
+        e.preventDefault();
+        if (focusIdx === 0) setLang(prefs.lang === 'en' ? 'ko' : 'en');
+        else if (focusIdx === 1) toggle('music');
+        else if (focusIdx === 2) toggle('sfx');
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (focusIdx === 0) setLang(prefs.lang === 'en' ? 'ko' : 'en');
+        else if (focusIdx === 1) toggle('music');
+        else if (focusIdx === 2) toggle('sfx');
+        else {
+          audioEngine.playSfx('click');
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, focusIdx, prefs]);
+
+  if (!open) return null;
 
   return (
     <div
@@ -79,7 +122,10 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
 
         <div className="settings-list">
           {/* Language: English / 한국어 */}
-          <div className="setting-row">
+          <div
+            className={`setting-row ${focusIdx === 0 ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setFocusIdx(0)}
+          >
             <div className="setting-label">
               <span className="setting-icon" style={{ background: '#7AC79B' }}>
                 <GlobeIcon size={22} />
@@ -107,7 +153,10 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
           </div>
 
           {/* Music On / Off */}
-          <div className="setting-row">
+          <div
+            className={`setting-row ${focusIdx === 1 ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setFocusIdx(1)}
+          >
             <div className="setting-label">
               <span className="setting-icon" style={{ background: '#F5831F' }}>
                 <MusicIcon size={22} />
@@ -124,7 +173,10 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
           </div>
 
           {/* Sound Effects On / Off */}
-          <div className="setting-row">
+          <div
+            className={`setting-row ${focusIdx === 2 ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setFocusIdx(2)}
+          >
             <div className="setting-label">
               <span className="setting-icon" style={{ background: '#4F66B0' }}>
                 <SfxIcon size={22} />
@@ -144,7 +196,8 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
         <button
           type="button"
           id="settings-done-btn"
-          className="pill-btn modal-done-btn"
+          className={`pill-btn modal-done-btn ${focusIdx === 3 ? 'tv-focused' : ''}`}
+          onMouseEnter={() => setFocusIdx(3)}
           onClick={() => {
             audioEngine.playSfx('click');
             onClose();

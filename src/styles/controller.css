@@ -1,6 +1,6 @@
-/* --- Phone Controller: Sleek Matte Space Black / Anodized Graphite Hardware UI --- */
+/* --- Phone Controller: High-Clarity Brushed Slate & Anodized Titanium Hardware UI --- */
 .app-stage--controller {
-  background: #0D0F14;
+  background: #E8ECF2;
 }
 
 .ctrl-root {
@@ -14,9 +14,9 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  color: #F3F5F9;
-  background-color: #0D0F14;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  color: #0F172A;
+  background-color: #E8ECF2;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.065) 1px, transparent 1px);
   background-size: 20px 20px;
   z-index: 10;
 }
@@ -36,10 +36,10 @@
 .ctrl-join-card {
   width: 100%;
   max-width: 380px;
-  background: #151821;
-  border: 1.5px solid #2A3040;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
   border-radius: 14px;
-  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.10);
   padding: 28px 22px 22px;
   display: flex;
   flex-direction: column;
@@ -49,9 +49,8 @@
 }
 
 .ctrl-join-mascot {
-  width: 58px;
-  height: 58px;
-  opacity: 0.94;
+  width: 60px;
+  height: 60px;
 }
 
 .ctrl-join-title {
@@ -59,17 +58,16 @@
   font-size: 1.7rem;
   font-weight: 400;
   letter-spacing: 0.01em;
-  color: #F3F5F9;
+  color: #0F172A;
 }
 
 .ctrl-join-room {
   padding: 5px 14px;
   border-radius: 8px;
-  background: #0A0C10;
-  border: 1px solid #2D3446;
-  color: #C7CFDF;
+  background: #0F172A;
+  color: #FFFFFF;
   font-family: var(--font-display);
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 400;
   letter-spacing: 0.18em;
 }
@@ -83,11 +81,11 @@
 
 .ctrl-label {
   font-family: var(--font-body);
-  font-weight: 700;
+  font-weight: 800;
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #8F98AD;
+  color: #475569;
 }
 
 .ctrl-input {
@@ -95,37 +93,38 @@
   height: 50px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1.5px solid #2D3446;
-  background: #0B0D12;
-  color: #F3F5F9;
+  border: 1.5px solid #94A3B8;
+  background: #F8FAFC;
+  color: #0F172A;
   font-family: var(--font-display);
   font-size: 1.15rem;
   font-weight: 400;
   text-align: center;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .ctrl-input::placeholder {
-  color: #4F586E;
+  color: #94A3B8;
 }
 
 .ctrl-input:focus {
   outline: none;
-  border-color: #7D8CAE;
-  background: #0F1219;
+  border-color: #0F172A;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.1);
 }
 
 .ctrl-hint {
   font-size: 0.76rem;
   font-weight: 600;
-  color: #788298;
+  color: #64748B;
   text-align: center;
 }
 
 .ctrl-error {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #FF6B8A;
+  color: #DC2626;
   text-align: center;
 }
 
@@ -134,19 +133,20 @@
   height: 52px;
   margin-top: 4px;
   border-radius: 10px;
-  background: #F3F5F9;
-  color: #0B0D12;
-  border: 1.5px solid #F3F5F9;
+  background: #0F172A;
+  color: #FFFFFF;
+  border: 1.5px solid #0F172A;
   font-family: var(--font-display);
   font-size: 1.05rem;
   font-weight: 400;
   letter-spacing: 0.04em;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
   transition: transform 0.1s ease, background 0.14s ease, opacity 0.14s ease;
 }
 
 .ctrl-join-btn:active:not(:disabled) {
   transform: scale(0.985);
-  background: #D8DEE9;
+  background: #1E293B;
 }
 
 .ctrl-join-btn:disabled {
@@ -165,16 +165,16 @@
   z-index: 5;
 }
 
-/* Compact Matte Player HUD bar */
+/* Crisp Hardware Player HUD bar */
 .ctrl-hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: #151821;
-  border: 1.5px solid #282E3E;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
   border-radius: 12px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
   padding: 8px 10px;
 }
 
@@ -187,15 +187,15 @@
 
 .ctrl-num-badge {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 9px;
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border: 1.5px solid #0F172A;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-num), var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.24rem;
   font-weight: 400;
   flex-shrink: 0;
 }
@@ -205,12 +205,12 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: #F3F5F9;
+  color: #0F172A;
 }
 
 .ctrl-name-text {
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.04rem;
   font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -218,8 +218,8 @@
 }
 
 .ctrl-inline-crown {
-  width: 17px;
-  height: 13px;
+  width: 18px;
+  height: 14px;
   flex-shrink: 0;
 }
 
@@ -227,91 +227,91 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   font-weight: 800;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 6px;
-  background: #1E2230;
-  color: #8F98AD;
-  border: 1px solid #30374A;
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
   letter-spacing: 0.06em;
   flex-shrink: 0;
 }
 
 .ctrl-link-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #6B7489;
+  background: #64748B;
 }
 
 .ctrl-link-pill--p2p {
-  background: #0F261D;
-  color: #34D399;
-  border-color: #1F5B42;
+  background: #DCFCE7;
+  color: #166534;
+  border-color: #22C55E;
 }
 
 .ctrl-link-pill--p2p .ctrl-link-dot {
-  background: #34D399;
+  background: #16A34A;
 }
 
 .ctrl-crown-status {
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #E5B53B;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #B45309;
   margin-top: 2px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .ctrl-give-crown-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 12px;
+  padding: 8px 13px;
   border-radius: 8px;
-  border: 1.5px solid #E5B53B;
-  background: #1D212D;
-  color: #F7D269;
+  border: 1.5px solid #D97706;
+  background: #FEF3C7;
+  color: #92400E;
   font-family: var(--font-body);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 800;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   flex-shrink: 0;
   transition: transform 0.1s ease, background 0.12s ease;
 }
 
 .ctrl-give-crown-btn:active {
   transform: scale(0.96);
-  background: #272B3A;
+  background: #FDE68A;
 }
 
-/* Status banner strip (full-width subtle matte bar) */
+/* Bold high-contrast status banner strip */
 .ctrl-banner {
   width: 100%;
-  padding: 8px 12px;
+  padding: 9px 12px;
   border-radius: 8px;
-  background: #141720;
-  border: 1px solid #242A3A;
-  color: #B6BED0;
+  background: #1E293B;
+  color: #F8FAFC;
   font-family: var(--font-body);
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-align: center;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
 }
 
-/* Huge Anodized Space Black Magic Trackpad Surface */
+/* Distinct Anodized Titanium-Graphite Magic Trackpad Surface */
 .mac-trackpad {
   flex: 1;
   min-height: 220px;
   position: relative;
   border-radius: 14px;
-  border: 1.5px solid #2F3649;
-  background: linear-gradient(165deg, #1A1E29 0%, #12151D 55%, #0E1017 100%);
+  border: 2px solid #0F172A;
+  background: linear-gradient(165deg, #2B3140 0%, #1F2430 60%, #191D27 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -10px 26px rgba(0, 0, 0, 0.35),
-    0 12px 30px rgba(0, 0, 0, 0.38);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -10px 26px rgba(0, 0, 0, 0.28),
+    0 10px 24px rgba(15, 23, 42, 0.18);
   overflow: hidden;
   touch-action: none;
   display: flex;
@@ -322,10 +322,10 @@
 }
 
 .mac-trackpad--pressed {
-  border-color: #46506B;
+  border-color: #334155;
   box-shadow:
-    inset 0 3px 16px rgba(0, 0, 0, 0.48),
-    0 6px 18px rgba(0, 0, 0, 0.32);
+    inset 0 3px 16px rgba(0, 0, 0, 0.42),
+    0 5px 14px rgba(15, 23, 42, 0.16);
 }
 
 .mac-trackpad-accent-bar {
@@ -333,8 +333,8 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
-  opacity: 0.92;
+  height: 4px;
+  opacity: 1;
   pointer-events: none;
 }
 
@@ -342,7 +342,7 @@
   position: absolute;
   inset: 14px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   pointer-events: none;
 }
 
@@ -351,23 +351,23 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  opacity: 0.18;
+  opacity: 0.34;
   pointer-events: none;
   text-align: center;
   padding: 0 22px;
 }
 
 .mac-trackpad-watermark-face {
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
 }
 
 .mac-trackpad-hint {
   font-family: var(--font-body);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
-  color: #E2E7F2;
+  letter-spacing: 0.02em;
+  color: #FFFFFF;
 }
 
 /* Precision ring & ripple under thumb */
@@ -376,14 +376,14 @@
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  border: 2px solid #F3F5F9;
+  border: 2.5px solid #F8FAFC;
   transform: translate(-50%, -50%) scale(0.35);
   pointer-events: none;
   animation: padRippleAnim 0.36s var(--ease-apple) forwards;
 }
 
 @keyframes padRippleAnim {
-  0%   { opacity: 0.72; transform: translate(-50%, -50%) scale(0.35); }
+  0%   { opacity: 0.8; transform: translate(-50%, -50%) scale(0.35); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); }
 }
 
@@ -392,8 +392,8 @@
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 2px solid #F3F5F9;
-  background: rgba(255, 255, 255, 0.06);
+  border: 2.5px solid #F8FAFC;
+  background: rgba(255, 255, 255, 0.1);
   transform: translate(-50%, -50%);
   pointer-events: none;
   box-shadow: 0 0 18px rgba(0, 0, 0, 0.35);
@@ -408,37 +408,39 @@
 
 .ctrl-click-pad {
   flex: 1;
-  height: 54px;
+  height: 56px;
   border-radius: 10px;
-  border: 1.5px solid #2F3649;
-  background: #1C202C;
-  color: #F3F5F9;
+  border: 2px solid #0F172A;
+  background: #FFFFFF;
+  color: #0F172A;
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 400;
   letter-spacing: 0.06em;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
   transition: transform 0.08s ease, opacity 0.12s ease, background 0.12s ease;
 }
 
 .ctrl-click-pad:active {
   transform: scale(0.98);
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 .ctrl-start-btn {
   flex: 1.15;
-  height: 54px;
+  height: 56px;
   border-radius: 10px;
-  border: 1.5px solid #F5831F;
+  border: 2px solid #0F172A;
   background: #F5831F;
   color: #FFFFFF;
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 400;
   letter-spacing: 0.05em;
+  box-shadow: 0 4px 12px rgba(245, 131, 31, 0.28);
   transition: transform 0.08s ease, opacity 0.14s ease, background 0.14s ease;
 }
 
@@ -447,61 +449,62 @@
 }
 
 .ctrl-start-btn:disabled {
-  background: #1A1E29;
-  border-color: #2A3040;
-  color: #5C657A;
+  background: #CBD5E1;
+  border-color: #94A3B8;
+  color: #64748B;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
-/* Dark scoped modal & toast overrides inside Phone Controller */
+/* Serious light-hardware modal & toast overrides inside Phone Controller */
 .ctrl-root .modal-backdrop {
-  background: rgba(5, 6, 10, 0.72);
+  background: rgba(15, 23, 42, 0.56);
 }
 
 .ctrl-root .modal-card {
-  background: #151821;
+  background: #FFFFFF;
   background-image: none;
-  border: 1.5px solid #2A3040;
+  border: 1.5px solid #CBD5E1;
   border-radius: 14px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-  color: #F3F5F9;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  color: #0F172A;
 }
 
 .ctrl-root .modal-title {
-  color: #F3F5F9;
+  color: #0F172A;
 }
 
 .ctrl-root .about-text {
-  color: #9AA3B8;
+  color: #475569;
 }
 
 .ctrl-root .icon-close-btn {
-  background: #1E2230;
-  border: 1.5px solid #30374A;
+  background: #F1F5F9;
+  border: 1.5px solid #CBD5E1;
   box-shadow: none;
   border-radius: 8px;
 }
 
 .ctrl-root .icon-close-btn svg {
-  stroke: #F3F5F9;
+  stroke: #0F172A;
 }
 
 .ctrl-root .icon-close-btn:hover {
   transform: none;
   box-shadow: none;
-  background: #282E3F;
+  background: #E2E8F0;
 }
 
 .ctrl-root .toast-pill {
-  background: #1B202C;
-  color: #F3F5F9;
-  border: 1px solid #3A4258;
+  background: #0F172A;
+  color: #FFFFFF;
+  border: 1px solid #334155;
   border-radius: 10px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
   font-size: 0.9rem;
 }
 
-/* Crown Transfer Modal list (dark matte) */
+/* Crown Transfer Modal list (light hardware) */
 .crown-list {
   display: flex;
   flex-direction: column;
@@ -516,9 +519,9 @@
   justify-content: space-between;
   padding: 11px 13px;
   border-radius: 10px;
-  border: 1.5px solid #2A3040;
-  background: #1C202C;
-  color: #F3F5F9;
+  border: 1.5px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #0F172A;
   font-family: var(--font-display);
   font-weight: 400;
   font-size: 0.98rem;
@@ -527,13 +530,13 @@
 
 .crown-player-row:hover,
 .crown-player-row:active {
-  background: #252A3A;
-  border-color: #E5B53B;
+  background: #FEF3C7;
+  border-color: #D97706;
 }
 
 .ctrl-root .player-chip-num {
   border-radius: 8px;
-  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border: 1.5px solid #0F172A;
 }
 
 .crown-confirm-box {
@@ -554,7 +557,7 @@
 
 .ctrl-root .pill-btn {
   border-radius: 10px;
-  border: 1.5px solid #30374A;
+  border: 1.5px solid #0F172A;
   box-shadow: none;
 }
 
@@ -569,8 +572,8 @@
   position: fixed;
   inset: 0;
   z-index: 300;
-  background: #0A0C10;
-  color: #F3F5F9;
+  background: #0F172A;
+  color: #F8FAFC;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -582,7 +585,7 @@
 .landscape-phone-icon {
   width: 64px;
   height: 102px;
-  border: 3px solid #F3F5F9;
+  border: 3px solid #F8FAFC;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -603,7 +606,7 @@
 }
 
 .landscape-sub {
-  color: #8F98AD;
+  color: #94A3B8;
   font-weight: 600;
   max-width: 300px;
   line-height: 1.45;

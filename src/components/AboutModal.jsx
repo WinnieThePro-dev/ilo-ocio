@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { APP_CONFIG } from '../config.js';
 import { audioEngine } from '../audio/audioEngine.js';
 import { MascotFace } from './MascotFace.jsx';
 
 export function AboutModal({ open, onClose, lang, t }) {
   const [view, setView] = useState('info'); // info | feedback | sent
+  const [focusIdx, setFocusIdx] = useState(0); // 0: Report Bug / Send Feedback | 1: Close
   const [category, setCategory] = useState('bug');
   const [message, setMessage] = useState('');
   const [contact, setContact] = useState('');
@@ -13,15 +14,58 @@ export function AboutModal({ open, onClose, lang, t }) {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  if (!open) return null;
-
   const resetAndClose = () => {
     audioEngine.playSfx('modalClose');
     setView('info');
+    setFocusIdx(0);
     setError('');
     setCopied(false);
     onClose();
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          resetAndClose();
+        }
+        return;
+      }
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        resetAndClose();
+        return;
+      }
+      if (view === 'info') {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+          e.preventDefault();
+          setFocusIdx(1);
+          audioEngine.playSfx('hover');
+        } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+          e.preventDefault();
+          setFocusIdx(0);
+          audioEngine.playSfx('hover');
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (focusIdx === 1) resetAndClose();
+          else {
+            audioEngine.playSfx('click');
+            setView('feedback');
+          }
+        }
+      } else if (view === 'sent' && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        resetAndClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, view, focusIdx]);
+
+  if (!open) return null;
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -116,8 +160,9 @@ export function AboutModal({ open, onClose, lang, t }) {
           </h2>
           <button
             type="button"
-            className="icon-close-btn"
+            className={`icon-close-btn ${view === 'info' && focusIdx === 1 ? 'tv-focused' : ''}`}
             aria-label={t('close')}
+            onMouseEnter={() => setFocusIdx(1)}
             onClick={resetAndClose}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" stroke="#000" strokeWidth="3.5" strokeLinecap="round">
@@ -151,8 +196,8 @@ export function AboutModal({ open, onClose, lang, t }) {
               <div className="about-heading">{t('aboutCreatorHeading')}</div>
               <div className="creator-card">
                 <MascotFace
-                  fill="#F5831F"
-                  ringWidth={8}
+                  ringColor="#000000"
+                  eyeColor="#000000"
                   className="creator-avatar"
                 />
                 <div>
@@ -177,7 +222,8 @@ export function AboutModal({ open, onClose, lang, t }) {
             <button
               type="button"
               id="open-feedback-btn"
-              className="pill-btn feedback-launch-btn"
+              className={`pill-btn feedback-launch-btn ${focusIdx === 0 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFocusIdx(0)}
               onClick={() => {
                 audioEngine.playSfx('click');
                 setView('feedback');
@@ -256,7 +302,7 @@ export function AboutModal({ open, onClose, lang, t }) {
 
         {view === 'sent' && (
           <div className="feedback-sent-box">
-            <MascotFace fill="#7AC79B" ringWidth={8} className="feedback-sent-mascot" />
+            <MascotFace ringColor="#000000" eyeColor="#000000" className="feedback-sent-mascot" />
             <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem', marginBottom: 8 }}>
               {t('feedbackSentTitle')}
             </h3>

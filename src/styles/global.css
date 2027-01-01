@@ -131,7 +131,9 @@
 
 .bg-symbol {
   position: absolute;
-  animation: symbolFly var(--dur, 180s) ease-in-out var(--delay, 0s) infinite;
+  top: 0;
+  left: 0;
+  will-change: auto;
 }
 
 .bg-symbol svg {
@@ -317,3 +319,44 @@
   background: rgba(0, 0, 0, 0.2);
   border-radius: 4px;
 }
+
+/* Crisp TV Remote / Arrow-Key focus ring (zero mouse needed!) */
+.tv-focused {
+  position: relative;
+  z-index: 30;
+  transform: translate(-2px, -3px) scale(1.03) !important;
+  box-shadow:
+    0 0 0 4px #FFFFFF,
+    0 0 0 8px var(--hero-orange),
+    0 9px 0 #000000 !important;
+}
+
+.setting-row.tv-focused {
+  transform: scale(1.015) !important;
+  border-color: var(--hero-orange);
+  box-shadow:
+    0 0 0 3px #FFFFFF,
+    0 0 0 6px var(--hero-orange),
+    0 4px 0 #000000 !important;
+}
+
+.home-btn-start.tv-focused:not(:disabled) {
+  background: var(--hero-orange);
+  color: #FFFFFF;
+}
+
+.home-btn-sub--about.tv-focused {
+  background: var(--hero-mint);
+}
+
+.home-btn-sub--settings.tv-focused {
+  background: var(--hero-pink);
+  color: #FFFFFF;
+}
+
+.top-mini-pill.tv-focused,
+.lobby-back-btn.tv-focused,
+.qr-mini-btn.tv-focused {
+  background: #FFF7D6;
+}
+

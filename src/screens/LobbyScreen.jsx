@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import { PLAYER_COLORS, getPlayerColor } from '../data/colors.js';
 import { MascotFace, ColorSwatchSvg, CrownIcon } from '../components/MascotFace.jsx';
 import { PlayerCursor, buildTeardropPath } from '../components/PlayerCursor.jsx';
+import { ScribbleQRCode } from '../components/ScribbleQRCode.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
 
 function smoothstep(v) {
@@ -21,9 +21,9 @@ export function LobbyScreen({
   onStartGame,
   onAssignColorFromHost,
 }) {
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const [joinUrl, setJoinUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [tvFocus, setTvFocus] = useState('back'); // back | copy | testPhone | start
 
   const swatchRefs = useRef({});
   const swatchRectsRef = useRef({});
@@ -31,6 +31,7 @@ export function LobbyScreen({
   const domCacheRef = useRef({});
   const smoothedRef = useRef({});
   const startBtnRef = useRef(null);
+  const lobbyIconRef = useRef(null);
   const playersRef = useRef([]);
 
   const roomCode = roomState?.code || '----';
@@ -39,12 +40,12 @@ export function LobbyScreen({
   const crownId = roomState?.crownPlayerId;
   const canStart = players.length >= 2;
 
-  // Build real scannable QR code using detected LAN IP if running on localhost!
+  // Build real scannable join URL using detected LAN IP if running on localhost!
   useEffect(() => {
     if (!roomCode || roomCode === '----') return;
     let active = true;
 
-    async function buildQr() {
+    async function buildUrl() {
       let baseOrigin = window.location.origin;
       const host = window.location.hostname;
       if (host === 'localhost' || host === '127.0.0.1') {
@@ -57,22 +58,10 @@ export function LobbyScreen({
         } catch {}
       }
       const url = `${baseOrigin}/play?room=${encodeURIComponent(roomCode)}`;
-      if (!active) return;
-      setJoinUrl(url);
-      try {
-        const dataUrl = await QRCode.toDataURL(url, {
-          width: 420,
-          margin: 1,
-          errorCorrectionLevel: 'M',
-          color: { dark: '#000000', light: '#FFFFFF' },
-        });
-        if (active) setQrDataUrl(dataUrl);
-      } catch (err) {
-        console.error('QR generation failed:', err);
-      }
+      if (active) setJoinUrl(url);
     }
 
-    buildQr();
+    buildUrl();
     return () => {
       active = false;
     };
@@ -97,7 +86,9 @@ export function LobbyScreen({
     };
   }, [players.length]);
 
-  // Silky 60-120fps requestAnimationFrame loop driving cursor position, turning & continuous static↔moving morph!
+  // Silky 60-120fps requestAnimationFrame loop driving BOTH:
+  // 1) Top-left mascot icon real-time beat-bounce synced to Social Lounge.mp3
+  // 2) Live player cursors with dt-independent smoothing & true parametric beak morph
   useEffect(() => {
     let rafId = null;
     let lastTick = performance.now();
@@ -105,6 +96,15 @@ export function LobbyScreen({
     const tick = (now) => {
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000));
       lastTick = now;
+
+      // Top-left Lobby icon dances on the EXACT beats of Social Lounge.mp3!
+      if (lobbyIconRef.current) {
+        const { pulse, beatCount } = audioEngine.sampleBeat(dt);
+        const sc = 1 + 0.16 * pulse;
+        const dy = -4.5 * pulse;
+        const rot = (beatCount % 2 === 0 ? 1 : -1) * 8 * pulse;
+        lobbyIconRef.current.style.transform = `translateY(${dy.toFixed(2)}px) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+      }
 
       const posAlpha = 1 - Math.exp(-28 * dt);
       const morphInAlpha = 1 - Math.exp(-18 * dt);
@@ -170,7 +170,6 @@ export function LobbyScreen({
         if (isMovingNow) {
           cur.stopUntil = now + 120;
           cur.morph += (1 - cur.morph) * morphInAlpha;
-          // Shortest-arc angular lerp toward travel direction (parametric beak points straight UP / -Y)
           const moveX = Math.abs(target.vx || 0) > 0.0005 ? target.vx : dx;
           const moveY = Math.abs(target.vy || 0) > 0.0005 ? target.vy : dy;
           if (Math.hypot(moveX, moveY) > 0.0007) {
@@ -266,6 +265,58 @@ export function LobbyScreen({
     window.open(url, `ilo_ocio_phone_${Date.now()}`, 'width=410,height=780,menubar=no,toolbar=no');
   };
 
+  // TV Remote / Arrow-key navigation across back, copy, testPhone, and start (when unlocked)
+  useEffect(() => {
+    const onKey = (e) => {
+      const k = e.key;
+      const move = (next) => {
+        if (next !== tvFocus) {
+          setTvFocus(next);
+          audioEngine.playSfx('hover');
+        }
+      };
+
+      if (k === 'Escape' || k === 'Backspace') {
+        e.preventDefault();
+        audioEngine.playSfx('click');
+        onBack();
+      } else if (k === 'ArrowDown' || k === 's' || k === 'S') {
+        e.preventDefault();
+        if (tvFocus === 'back') move('copy');
+        else if ((tvFocus === 'copy' || tvFocus === 'testPhone') && canStart) move('start');
+      } else if (k === 'ArrowUp' || k === 'w' || k === 'W') {
+        e.preventDefault();
+        if (tvFocus === 'start') move('copy');
+        else if (tvFocus === 'copy' || tvFocus === 'testPhone') move('back');
+      } else if (k === 'ArrowRight' || k === 'd' || k === 'D') {
+        e.preventDefault();
+        if (tvFocus === 'copy') move('testPhone');
+        else if (tvFocus === 'testPhone' && canStart) move('start');
+        else if (tvFocus === 'back') move('copy');
+      } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
+        e.preventDefault();
+        if (tvFocus === 'start') move('testPhone');
+        else if (tvFocus === 'testPhone') move('copy');
+        else if (tvFocus === 'copy') move('back');
+      } else if (k === 'Enter' || k === ' ') {
+        e.preventDefault();
+        if (tvFocus === 'back') {
+          audioEngine.playSfx('click');
+          onBack();
+        } else if (tvFocus === 'copy') {
+          handleCopyLink();
+        } else if (tvFocus === 'testPhone') {
+          handleOpenTestPhone();
+        } else if (tvFocus === 'start' && canStart) {
+          audioEngine.playSfx('gameStartFanfare');
+          onStartGame();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tvFocus, canStart, joinUrl, roomCode]);
+
   return (
     <div className="lobby-screen">
       {/* Top Header */}
@@ -274,7 +325,8 @@ export function LobbyScreen({
           <button
             type="button"
             id="lobby-back-btn"
-            className="lobby-back-btn"
+            className={`lobby-back-btn ${tvFocus === 'back' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => setTvFocus('back')}
             onClick={() => {
               audioEngine.playSfx('click');
               onBack();
@@ -283,7 +335,13 @@ export function LobbyScreen({
             ← {t('back')}
           </button>
           <h1 className="lobby-title-badge">
-            <MascotFace useExactMascot ringColor="#000000" eyeColor="#000000" style={{ width: 42, height: 42 }} />
+            <span
+              ref={lobbyIconRef}
+              className="lobby-beat-icon"
+              style={{ display: 'inline-flex', width: 42, height: 42, transformOrigin: 'center center' }}
+            >
+              <MascotFace ringColor="#000000" eyeColor="#000000" style={{ width: 42, height: 42 }} />
+            </span>
             {t('lobbyTitle')}
           </h1>
         </div>
@@ -292,18 +350,18 @@ export function LobbyScreen({
         </div>
       </header>
 
-      {/* Main Two-Column Grid: BIG QR LEFT | 12 COLOR CHOICES RIGHT */}
+      {/* Main Two-Column Grid: BIG SCRIBBLE QR LEFT | 12 COLOR CHOICES RIGHT */}
       <section className="lobby-main">
-        {/* Left: QR Code */}
+        {/* Left: Hand-drawn Scribble QR Code */}
         <div className="qr-panel">
           <div className="qr-heading">{t('scanTitle')}</div>
           <p className="qr-sub">{t('scanSub')}</p>
 
           <div className="qr-frame">
-            {qrDataUrl ? (
-              <img src={qrDataUrl} alt={`QR code to join room ${roomCode}`} />
+            {joinUrl ? (
+              <ScribbleQRCode value={joinUrl} alt={`QR code to join room ${roomCode}`} />
             ) : (
-              <MascotFace useExactMascot ringColor="#000000" eyeColor="#000000" style={{ width: 88, height: 88 }} />
+              <MascotFace ringColor="#000000" eyeColor="#000000" style={{ width: 88, height: 88 }} />
             )}
           </div>
 
@@ -313,10 +371,21 @@ export function LobbyScreen({
           </div>
 
           <div className="qr-helper-row">
-            <button type="button" className="qr-mini-btn" onClick={handleCopyLink}>
+            <button
+              type="button"
+              className={`qr-mini-btn ${tvFocus === 'copy' ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setTvFocus('copy')}
+              onClick={handleCopyLink}
+            >
               {copied ? t('linkCopied') : t('copyLink')}
             </button>
-            <button type="button" id="open-test-phone-btn" className="qr-mini-btn" onClick={handleOpenTestPhone}>
+            <button
+              type="button"
+              id="open-test-phone-btn"
+              className={`qr-mini-btn ${tvFocus === 'testPhone' ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setTvFocus('testPhone')}
+              onClick={handleOpenTestPhone}
+            >
               {t('openTestPhone')}
             </button>
           </div>
@@ -402,8 +471,9 @@ export function LobbyScreen({
             ref={startBtnRef}
             type="button"
             id="lobby-start-game-btn"
-            className="pill-btn lobby-start-btn"
+            className={`pill-btn lobby-start-btn ${tvFocus === 'start' && canStart ? 'tv-focused' : ''}`}
             disabled={!canStart}
+            onMouseEnter={() => canStart && setTvFocus('start')}
             onClick={() => {
               audioEngine.playSfx('gameStartFanfare');
               onStartGame();
