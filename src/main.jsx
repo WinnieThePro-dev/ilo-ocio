@@ -18,6 +18,7 @@ import { HomeScreen } from './screens/HomeScreen.jsx';
 import { LobbyScreen } from './screens/LobbyScreen.jsx';
 import { ReadyScreen } from './screens/ReadyScreen.jsx';
 import { ControllerScreen } from './screens/ControllerScreen.jsx';
+import { HostP2PManager } from './net/p2pCursor.js';
 
 function HostApp() {
   const [prefs, setPrefs] = useState(() => loadPrefs());
@@ -29,6 +30,7 @@ function HostApp() {
 
   const [roomState, setRoomState] = useState(null);
   const cursorTargetsRef = useRef({});
+  const lastClickTimeRef = useRef({});
   const [tappedMap, setTappedMap] = useState({});
   const [lastClickEvent, setLastClickEvent] = useState(null);
   const [toast, setToast] = useState('');
@@ -56,19 +58,44 @@ function HostApp() {
     });
   };
 
-  // Create/maintain host room on Socket.IO
+  // Create/maintain host room on Socket.IO + direct LAN WebRTC P2P DataChannels!
   useEffect(() => {
     const socket = io({ transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
+    const handleCursorMove = ({ playerId, x, y, vx, vy, moving }) => {
+      cursorTargetsRef.current[playerId] = { x, y, vx, vy, moving, updatedAt: performance.now() };
+    };
+
+    const handleCursorClick = ({ playerId, x, y }) => {
+      const now = performance.now();
+      const prev = lastClickTimeRef.current[playerId] || 0;
+      if (now - prev < 80) return; // Deduplicate P2P + Socket.IO fallback
+      lastClickTimeRef.current[playerId] = now;
+      audioEngine.playSfx('trackpadTap');
+      const ts = Date.now();
+      setTappedMap((m) => ({ ...m, [playerId]: ts }));
+      setLastClickEvent({ playerId, x, y, ts });
+    };
+
+    const p2p = new HostP2PManager({
+      socket,
+      onCursor: handleCursorMove,
+      onClick: handleCursorClick,
+    });
+
     socket.on('connect', () => {
       socket.emit('host:create-room', {}, (res) => {
-        if (res?.ok) setRoomState(res.state);
+        if (res?.ok) {
+          setRoomState(res.state);
+          p2p.syncPlayers(res.state.players || []);
+        }
       });
     });
 
     socket.on('room:state', (state) => {
       setRoomState(state);
+      p2p.syncPlayers(state.players || []);
       if (state.screen === 'ready') {
         setScreen('ready');
       } else if (state.screen === 'lobby' && screenRef.current === 'ready') {
@@ -91,16 +118,8 @@ function HostApp() {
     });
 
     // ZERO-LAG: write directly to mutable ref — zero React re-renders!
-    socket.on('cursor:move', ({ playerId, x, y, vx, vy, moving }) => {
-      cursorTargetsRef.current[playerId] = { x, y, vx, vy, moving, updatedAt: performance.now() };
-    });
-
-    socket.on('cursor:click', ({ playerId, x, y }) => {
-      audioEngine.playSfx('trackpadTap');
-      const ts = Date.now();
-      setTappedMap((prev) => ({ ...prev, [playerId]: ts }));
-      setLastClickEvent({ playerId, x, y, ts });
-    });
+    socket.on('cursor:move', handleCursorMove);
+    socket.on('cursor:click', handleCursorClick);
 
     socket.on('crown:transferred', ({ toNickname }) => {
       audioEngine.playSfx('crownTransfer');
@@ -112,7 +131,10 @@ function HostApp() {
       setScreen('ready');
     });
 
-    return () => socket.disconnect();
+    return () => {
+      p2p.destroy();
+      socket.disconnect();
+    };
   }, []);
 
   const navigateWithLoading = (targetScreen, durationMs = 2600) => {

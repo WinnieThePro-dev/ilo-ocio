@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { PLAYER_COLORS, getPlayerColor } from '../data/colors.js';
 import { MascotFace, ColorSwatchSvg, CrownIcon } from '../components/MascotFace.jsx';
-import { PlayersIcon, LinkIcon, PhoneIcon } from '../components/GameIcons.jsx';
-import { PlayerCursor } from '../components/PlayerCursor.jsx';
+import { PlayerCursor, buildTeardropPath } from '../components/PlayerCursor.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
 
 function smoothstep(v) {
@@ -128,11 +127,11 @@ export function LobbyScreen({
           smoothedRef.current[p.id] = cur;
         }
 
-        // Smooth responsive follow (slightly calmer to pair with slower phone trackpad!)
+        // Crisp, ultra-responsive follow paired with WebRTC P2P direct updates
         const dx = target.x - cur.x;
         const dy = target.y - cur.y;
-        cur.x += dx * 0.42;
-        cur.y += dy * 0.42;
+        cur.x += dx * 0.78;
+        cur.y += dy * 0.78;
 
         const px = cur.x * vw;
         const py = cur.y * vh;
@@ -143,47 +142,39 @@ export function LobbyScreen({
         const stepDist = Math.hypot(dx, dy);
         const isMovingNow =
           (Boolean(target.moving) && now - (target.updatedAt || 0) < 160) ||
-          vmag > 0.005 ||
-          stepDist > 0.003;
+          vmag > 0.004 ||
+          stepDist > 0.002;
 
         if (isMovingNow) {
-          cur.stopUntil = now + 110;
-          cur.morph += (1 - cur.morph) * 0.18;
-          // Shortest-arc angular lerp toward travel direction
+          cur.stopUntil = now + 120;
+          cur.morph += (1 - cur.morph) * 0.24;
+          // Shortest-arc angular lerp toward travel direction (parametric beak points straight UP / -Y)
           const moveX = Math.abs(target.vx || 0) > 0.0005 ? target.vx : dx;
           const moveY = Math.abs(target.vy || 0) > 0.0005 ? target.vy : dy;
-          if (Math.hypot(moveX, moveY) > 0.0008) {
+          if (Math.hypot(moveX, moveY) > 0.0007) {
             const travelDeg = (Math.atan2(moveY, moveX) * 180) / Math.PI;
-            const desired = travelDeg + 120; // PDF teardrop nose points up-left (-120°)
+            const desired = travelDeg + 90;
             const diff = ((desired - cur.angle + 540) % 360) - 180;
-            cur.angle += diff * 0.22;
+            cur.angle += diff * 0.24;
           }
         } else if (now > cur.stopUntil) {
-          cur.morph += (0 - cur.morph) * 0.11;
+          cur.morph += (0 - cur.morph) * 0.12;
         }
 
-        // Drive exact PDF circle ↔ teardrop + eyes continuously via morph (0..1)!
+        // True liquid shape morph: beak physically sticks out & retracts (ZERO opacity cross-fade!)
         const m = Math.max(0, Math.min(1, cur.morph));
         const e = smoothstep(m);
-        const staticEl = el.querySelector('.cursor-mode-static');
-        const movingEl = el.querySelector('.cursor-mode-moving');
-        const rotEl = el.querySelector('.cursor-teardrop-rotator');
-        const eyesEl = el.querySelector('.cursor-tip-eyes');
+        const outerPath = el.querySelector('.cursor-outer-path');
+        const whitePath = el.querySelector('.cursor-white-path');
+        const rotator = el.querySelector('.cursor-morph-rotator');
+        const eyes = el.querySelector('.cursor-tip-eyes');
 
-        if (staticEl) {
-          staticEl.style.opacity = (1 - e).toFixed(3);
-          staticEl.style.transform = `scale(${(1 + 0.06 * m).toFixed(3)})`;
-        }
-        if (movingEl) {
-          movingEl.style.opacity = e.toFixed(3);
-          movingEl.style.transform = `scale(${(0.84 + 0.30 * m).toFixed(3)})`;
-        }
-        if (rotEl) {
-          rotEl.style.transform = `rotate(${cur.angle.toFixed(1)}deg)`;
-        }
-        if (eyesEl) {
-          const eyeScale = Math.max(0, Math.min(1, (m - 0.2) / 0.8));
-          eyesEl.style.transform = `scale(${eyeScale.toFixed(3)})`;
+        if (outerPath) outerPath.setAttribute('d', buildTeardropPath(55, 44, e));
+        if (whitePath) whitePath.setAttribute('d', buildTeardropPath(41, 38, e));
+        if (rotator) rotator.style.transform = `rotate(${cur.angle.toFixed(1)}deg)`;
+        if (eyes) {
+          const eyeScale = Math.max(0, Math.min(1, (e - 0.18) / 0.82));
+          eyes.style.transform = `translateY(${(14 * (1 - eyeScale)).toFixed(2)}px) scale(${eyeScale.toFixed(3)})`;
         }
 
         // Check cached swatch hover directly on DOM class (zero React re-render!)
@@ -274,7 +265,6 @@ export function LobbyScreen({
           </h1>
         </div>
         <div className="lobby-count-pill">
-          <PlayersIcon size={22} />
           {t('playersJoined')}: {players.length} / 8
         </div>
       </header>
@@ -301,11 +291,9 @@ export function LobbyScreen({
 
           <div className="qr-helper-row">
             <button type="button" className="qr-mini-btn" onClick={handleCopyLink}>
-              <LinkIcon size={16} />
               {copied ? t('linkCopied') : t('copyLink')}
             </button>
             <button type="button" id="open-test-phone-btn" className="qr-mini-btn" onClick={handleOpenTestPhone}>
-              <PhoneIcon size={16} />
               {t('openTestPhone')}
             </button>
           </div>

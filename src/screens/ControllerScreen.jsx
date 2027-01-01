@@ -5,6 +5,7 @@ import { MascotFace, CrownIcon } from '../components/MascotFace.jsx';
 import { CrownTransferModal } from '../components/CrownTransferModal.jsx';
 import { LandscapeGuard } from '../components/LandscapeGuard.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
+import { PlayerP2PClient } from '../net/p2pCursor.js';
 
 /**
  * Portrait-locked Phone Controller with Apple Magic Trackpad physics!
@@ -36,12 +37,14 @@ export function ControllerScreen({ t, lang }) {
   const [joinedPlayer, setJoinedPlayer] = useState(null);
   const [roomState, setRoomState] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [p2pActive, setP2pActive] = useState(false);
   const [toast, setToast] = useState('');
   const [crownModalOpen, setCrownModalOpen] = useState(false);
   const [padPressed, setPadPressed] = useState(false);
   const [ripples, setRipples] = useState([]);
 
   const socketRef = useRef(null);
+  const p2pRef = useRef(null);
   const joinedPlayerRef = useRef(null);
   joinedPlayerRef.current = joinedPlayer;
   const cursorRef = useRef({ x: 0.5, y: 0.5, vx: 0, vy: 0 });
@@ -79,10 +82,16 @@ export function ControllerScreen({ t, lang }) {
     } catch {}
   }, []);
 
-  // Connect Socket.IO (WebSocket-first for ultra-low latency!)
+  // Connect Socket.IO (WebSocket-first for ultra-low latency!) + Direct Wi-Fi WebRTC P2P!
   useEffect(() => {
     const socket = io({ transports: ['websocket', 'polling'], upgrade: true });
     socketRef.current = socket;
+
+    const p2p = new PlayerP2PClient({
+      socket,
+      onStatusChange: (open) => setP2pActive(open),
+    });
+    p2pRef.current = p2p;
 
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
@@ -123,6 +132,8 @@ export function ControllerScreen({ t, lang }) {
     });
 
     return () => {
+      p2p.destroy();
+      p2pRef.current = null;
       socket.disconnect();
       if (coastRafRef.current) cancelAnimationFrame(coastRafRef.current);
       if (emitRafRef.current) cancelAnimationFrame(emitRafRef.current);
@@ -134,8 +145,11 @@ export function ControllerScreen({ t, lang }) {
     const payload = pendingEmitRef.current;
     if (!payload || !socketRef.current || !joinedPlayerRef.current) return;
     pendingEmitRef.current = null;
-    // Volatile emit drops stale frames immediately instead of building a lag queue!
-    socketRef.current.volatile.emit('player:cursor', payload);
+    // Prefer direct Wi-Fi WebRTC DataChannel (~2-5ms!), fallback to volatile Socket.IO!
+    const sentP2P = p2pRef.current?.sendCursor(payload.x, payload.y, payload.vx, payload.vy, payload.moving);
+    if (!sentP2P) {
+      socketRef.current.volatile.emit('player:cursor', payload);
+    }
   };
 
   const emitCursor = (moving, vx = 0, vy = 0, immediate = false) => {
@@ -190,10 +204,12 @@ export function ControllerScreen({ t, lang }) {
       triggerRipple(clientX, clientY);
     }
     if (socketRef.current && joinedPlayerRef.current) {
-      socketRef.current.emit('player:click', {
-        x: cursorRef.current.x,
-        y: cursorRef.current.y,
-      });
+      const cx = cursorRef.current.x;
+      const cy = cursorRef.current.y;
+      const sentP2P = p2pRef.current?.sendClick(cx, cy);
+      if (!sentP2P) {
+        socketRef.current.emit('player:click', { x: cx, y: cy });
+      }
     }
   };
 
@@ -461,7 +477,31 @@ export function ControllerScreen({ t, lang }) {
                   {joinedPlayer.number}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div className="ctrl-name">{joinedPlayer.nickname}</div>
+                  <div className="ctrl-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>{joinedPlayer.nickname}</span>
+                    {p2pActive && (
+                      <span
+                        title="Direct Wi-Fi P2P active"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          fontSize: '0.62rem',
+                          fontWeight: 800,
+                          padding: '2px 6px',
+                          borderRadius: '999px',
+                          background: '#E3F7EB',
+                          color: '#19693E',
+                          border: '1.5px solid #19693E',
+                          letterSpacing: '0.04em',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22C55E' }} />
+                        P2P
+                      </span>
+                    )}
+                  </div>
                   {isCrown && (
                     <div className="ctrl-crown-status" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <CrownIcon style={{ width: 15, height: 12 }} />

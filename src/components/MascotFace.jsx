@@ -93,8 +93,22 @@ export function ColorSwatchSvg({ color, chosen = false, className = '', style = 
           transformOrigin: `${(ch.eye1.cx + ch.eye2.cx) / 2}px ${(ch.eye1.cy + ch.eye2.cy) / 2}px`,
         }}
       >
-        <circle cx={ch.eye1.cx} cy={ch.eye1.cy} r={ch.eye1.r} fill={color.eye || '#000000'} />
-        <circle cx={ch.eye2.cx} cy={ch.eye2.cy} r={ch.eye2.r} fill={color.eye || '#000000'} />
+        <circle
+          cx={ch.eye1.cx}
+          cy={ch.eye1.cy}
+          r={ch.eye1.r}
+          fill={color.eye || '#000000'}
+          className="swatch-eye"
+          style={{ transformOrigin: `${ch.eye1.cx}px ${ch.eye1.cy}px` }}
+        />
+        <circle
+          cx={ch.eye2.cx}
+          cy={ch.eye2.cy}
+          r={ch.eye2.r}
+          fill={color.eye || '#000000'}
+          className="swatch-eye"
+          style={{ transformOrigin: `${ch.eye2.cx}px ${ch.eye2.cy}px` }}
+        />
       </g>
     </svg>
   );

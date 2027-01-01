@@ -1,50 +1,48 @@
 import React from 'react';
 
 // Uniform stroke thickness (11.5px on 100×100 viewBox) across ALL floating symbols!
-// CRITICAL FIX: Every SVG draws SOLID #000000 strokes/fills, and translucency (`opacity: 0.14`)
-// is applied to the OUTER `.bg-symbol` wrapper (`isolation: isolate`) so arrowheads, stems,
-// and note heads NEVER double-overlap into darker patches!
+// All symbols draw solid #000 inside ONE shared .bg-symbols-layer (opacity + soft blur),
+// so even crossing shapes NEVER darken where they overlap!
 const STROKE = 11.5;
 
-// Well-separated lanes + wide slow drifting flight paths so shapes float/fly slowly around
+// Way larger (~2x), slower (55s–92s), drifting cleanly in and out of the viewport edges!
 const FLOATING_ITEMS = [
-  { kind: 'num', val: '6', top: '4%',  left: '3%',  size: 'clamp(82px, 11.5vw, 152px)', r0: -18, r1: 12,  dur: 32, delay: -4,  ax: '22vw', ay: '14vh', bx: '10vw', by: '26vh' },
-  { kind: 'num', val: '4', top: '2%',  left: '28%', size: 'clamp(76px, 10.5vw, 140px)', r0: 14,  r1: -14, dur: 36, delay: -11, ax: '20vw', ay: '18vh', bx: '-12vw', by: '10vh' },
-  { kind: 'num', val: '5', top: '4%',  left: '56%', size: 'clamp(78px, 11vw, 144px)',   r0: -20, r1: 6,   dur: 38, delay: -19, ax: '-18vw', ay: '16vh', bx: '14vw', by: '22vh' },
-  { kind: 'num', val: '7', top: '6%',  left: '82%', size: 'clamp(82px, 11.5vw, 150px)', r0: -12, r1: 18,  dur: 34, delay: -7,  ax: '-24vw', ay: '18vh', bx: '-8vw', by: '28vh' },
+  { kind: 'num', val: '6', top: '-12%', left: '-14%', size: 'clamp(170px, 25vw, 350px)', r0: -18, r1: 14,  dur: 62, delay: -8,  ax: '34vw',  ay: '24vh',  bx: '14vw',  by: '48vh' },
+  { kind: 'num', val: '4', top: '-16%', left: '26%',  size: 'clamp(160px, 22vw, 310px)', r0: 14,  r1: -16, dur: 74, delay: -22, ax: '30vw',  ay: '34vh',  bx: '-26vw', by: '20vh' },
+  { kind: 'num', val: '5', top: '-10%', left: '60%',  size: 'clamp(165px, 23vw, 325px)', r0: -22, r1: 10,  dur: 78, delay: -38, ax: '-28vw', ay: '32vh',  bx: '32vw',  by: '26vh' },
+  { kind: 'num', val: '7', top: '-8%',  left: '86%',  size: 'clamp(170px, 24vw, 340px)', r0: -14, r1: 20,  dur: 68, delay: -14, ax: '-36vw', ay: '28vh',  bx: '16vw',  by: '44vh' },
 
-  { kind: 'mascot',  top: '36%', left: '4%',  size: 'clamp(86px, 12vw, 160px)', r0: -12, r1: 16,  dur: 40, delay: -15, ax: '26vw', ay: '-14vh', bx: '14vw', by: '16vh' },
-  { kind: 'crown',   top: '28%', left: '42%', size: 'clamp(56px, 7.5vw, 102px)', r0: -16, r1: 10, dur: 33, delay: -8,  ax: '24vw', ay: '18vh',  bx: '-20vw', by: '-12vh' },
-  { kind: 'music',   top: '30%', left: '84%', size: 'clamp(60px, 8vw, 108px)',  r0: 14,  r1: -16, dur: 35, delay: -22, ax: '-26vw', ay: '16vh', bx: '-14vw', by: '-16vh' },
+  { kind: 'mascot',  top: '28%', left: '-16%', size: 'clamp(180px, 26vw, 360px)', r0: -12, r1: 18,  dur: 84, delay: -30, ax: '38vw',  ay: '-22vh', bx: '22vw',  by: '30vh' },
+  { kind: 'crown',   top: '20%', left: '40%',  size: 'clamp(130px, 18vw, 250px)', r0: -16, r1: 14,  dur: 66, delay: -16, ax: '36vw',  ay: '26vh',  bx: '-32vw', by: '-24vh' },
+  { kind: 'music',   top: '22%', left: '92%',  size: 'clamp(136px, 19vw, 260px)', r0: 14,  r1: -18, dur: 70, delay: -44, ax: '-38vw', ay: '24vh',  bx: '14vw',  by: '-26vh' },
 
-  { kind: 'num', val: '2', top: '52%', left: '22%', size: 'clamp(78px, 11vw, 146px)', r0: -18, r1: 12,  dur: 42, delay: -3,  ax: '28vw', ay: '-20vh', bx: '-12vw', by: '14vh' },
-  { kind: 'star',          top: '50%', left: '66%', size: 'clamp(54px, 7vw, 96px)',   r0: -24, r1: 28,  dur: 30, delay: -12, ax: '-22vw', ay: '-18vh', bx: '14vw', by: '18vh' },
-  { kind: 'refresh',       top: '58%', left: '80%', size: 'clamp(84px, 12vw, 158px)', r0: -18, r1: 30,  dur: 44, delay: -17, ax: '-28vw', ay: '-22vh', bx: '-10vw', by: '12vh' },
+  { kind: 'num', val: '2', top: '48%', left: '14%',  size: 'clamp(165px, 23vw, 320px)', r0: -18, r1: 14,  dur: 88, delay: -6,  ax: '40vw',  ay: '-30vh', bx: '-28vw', by: '26vh' },
+  { kind: 'star',          top: '44%', left: '68%',  size: 'clamp(132px, 18vw, 246px)', r0: -24, r1: 30,  dur: 58, delay: -24, ax: '-34vw', ay: '-28vh', bx: '28vw',  by: '30vh' },
+  { kind: 'refresh',       top: '56%', left: '84%',  size: 'clamp(176px, 25vw, 350px)', r0: -18, r1: 32,  dur: 92, delay: -34, ax: '-40vw', ay: '-32vh', bx: '18vw',  by: '22vh' },
 
-  { kind: 'num', val: '1', top: '76%', left: '2%',  size: 'clamp(86px, 12vw, 160px)', r0: -24, r1: -4,  dur: 39, delay: -6,  ax: '26vw', ay: '-22vh', bx: '14vw', by: '-8vh' },
-  { kind: 'clock',         top: '78%', left: '24%', size: 'clamp(58px, 7.5vw, 100px)', r0: 12, r1: -14, dur: 37, delay: -25, ax: '22vw', ay: '-24vh', bx: '-12vw', by: '-10vh' },
-  { kind: 'num', val: '3', top: '74%', left: '46%', size: 'clamp(80px, 11vw, 148px)', r0: 22,  r1: -6,  dur: 41, delay: -14, ax: '-22vw', ay: '-24vh', bx: '20vw', by: '-12vh' },
-  { kind: 'num', val: '8', top: '78%', left: '68%', size: 'clamp(82px, 11.5vw, 154px)', r0: 16, r1: -14, dur: 35, delay: -20, ax: '-24vw', ay: '-20vh', bx: '10vw', by: '-26vh' },
-  { kind: 'pencil',        top: '76%', left: '88%', size: 'clamp(58px, 7.5vw, 102px)', r0: -24, r1: 4,  dur: 31, delay: -9,  ax: '-24vw', ay: '-18vh', bx: '-12vw', by: '-28vh' },
-  { kind: 'dpad',          top: '44%', left: '54%', size: 'clamp(52px, 6.8vw, 90px)',  r0: 18,  r1: -18, dur: 29, delay: -18, ax: '-26vw', ay: '20vh',  bx: '22vw', by: '-16vh' },
+  { kind: 'num', val: '1', top: '76%', left: '-12%', size: 'clamp(174px, 25vw, 345px)', r0: -24, r1: -4,  dur: 76, delay: -12, ax: '38vw',  ay: '-34vh', bx: '20vw',  by: '16vh' },
+  { kind: 'clock',         top: '82%', left: '22%',  size: 'clamp(134px, 18vw, 252px)', r0: 12,  r1: -16, dur: 72, delay: -50, ax: '32vw',  ay: '-36vh', bx: '-28vw', by: '14vh' },
+  { kind: 'num', val: '3', top: '74%', left: '46%',  size: 'clamp(165px, 23vw, 326px)', r0: 22,  r1: -8,  dur: 82, delay: -28, ax: '-34vw', ay: '-34vh', bx: '32vw',  by: '-18vh' },
+  { kind: 'num', val: '8', top: '80%', left: '72%',  size: 'clamp(170px, 24vw, 340px)', r0: 16,  r1: -16, dur: 64, delay: -40, ax: '-36vw', ay: '-30vh', bx: '22vw',  by: '18vh' },
+  { kind: 'pencil',        top: '76%', left: '94%',  size: 'clamp(136px, 19vw, 256px)', r0: -24, r1: 6,   dur: 60, delay: -18, ax: '-36vw', ay: '-28vh', bx: '-16vw', by: '-40vh' },
+  { kind: 'dpad',          top: '38%', left: '52%',  size: 'clamp(130px, 17vw, 236px)', r0: 18,  r1: -18, dur: 56, delay: -36, ax: '-38vw', ay: '28vh',  bx: '34vw',  by: '-28vh' },
 ];
 
 // Small crisp colored confetti dots matching the 4 hero colors (PDF Panel 2)
 const CONFETTI_DOTS = [
-  { color: '#F5831F', top: '14%', left: '17%', size: 15, dur: 20, delay: -1, ax: '14vw', ay: '10vh', bx: '-8vw', by: '18vh' },
-  { color: '#EF477A', top: '22%', left: '28%', size: 13, dur: 22, delay: -4, ax: '-14vw', ay: '14vh', bx: '12vw', by: '-8vh' },
-  { color: '#4F66B0', top: '34%', left: '22%', size: 17, dur: 19, delay: -2, ax: '18vw', ay: '-10vh', bx: '6vw', by: '14vh' },
-  { color: '#7AC79B', top: '62%', left: '19%', size: 15, dur: 24, delay: -6, ax: '16vw', ay: '-16vh', bx: '-10vw', by: '-8vh' },
-  { color: '#F5831F', top: '52%', left: '60%', size: 16, dur: 18, delay: -3, ax: '-16vw', ay: '-12vh', bx: '12vw', by: '12vh' },
-  { color: '#EF477A', top: '70%', left: '72%', size: 17, dur: 21, delay: -5, ax: '-18vw', ay: '-14vh', bx: '10vw', by: '-16vh' },
-  { color: '#7AC79B', top: '26%', left: '70%', size: 14, dur: 23, delay: -7, ax: '-16vw', ay: '14vh', bx: '14vw', by: '8vh' },
-  { color: '#4F66B0', top: '12%', left: '48%', size: 14, dur: 25, delay: -2, ax: '16vw', ay: '16vh', bx: '-12vw', by: '10vh' },
-  { color: '#F5831F', top: '86%', left: '40%', size: 15, dur: 20, delay: -8, ax: '18vw', ay: '-14vh', bx: '-14vw', by: '-10vh' },
-  { color: '#EF477A', top: '82%', left: '84%', size: 13, dur: 19, delay: -3, ax: '-16vw', ay: '-16vh', bx: '-6vw', by: '-22vh' },
+  { color: '#F5831F', top: '14%', left: '17%', size: 15, dur: 26, delay: -1, ax: '16vw', ay: '12vh', bx: '-10vw', by: '20vh' },
+  { color: '#EF477A', top: '22%', left: '28%', size: 13, dur: 28, delay: -4, ax: '-16vw', ay: '14vh', bx: '14vw', by: '-10vh' },
+  { color: '#4F66B0', top: '34%', left: '22%', size: 17, dur: 24, delay: -2, ax: '20vw', ay: '-12vh', bx: '8vw', by: '16vh' },
+  { color: '#7AC79B', top: '62%', left: '19%', size: 15, dur: 30, delay: -6, ax: '18vw', ay: '-18vh', bx: '-12vw', by: '-8vh' },
+  { color: '#F5831F', top: '52%', left: '60%', size: 16, dur: 22, delay: -3, ax: '-18vw', ay: '-14vh', bx: '14vw', by: '12vh' },
+  { color: '#EF477A', top: '70%', left: '72%', size: 17, dur: 27, delay: -5, ax: '-20vw', ay: '-14vh', bx: '12vw', by: '-18vh' },
+  { color: '#7AC79B', top: '26%', left: '70%', size: 14, dur: 29, delay: -7, ax: '-18vw', ay: '16vh', bx: '16vw', by: '10vh' },
+  { color: '#4F66B0', top: '12%', left: '48%', size: 14, dur: 31, delay: -2, ax: '18vw', ay: '18vh', bx: '-14vw', by: '12vh' },
+  { color: '#F5831F', top: '86%', left: '40%', size: 15, dur: 25, delay: -8, ax: '20vw', ay: '-16vh', bx: '-16vw', by: '-12vh' },
+  { color: '#EF477A', top: '82%', left: '84%', size: 13, dur: 24, delay: -3, ax: '-18vw', ay: '-18vh', bx: '-8vw', by: '-24vh' },
 ];
 
 function SymbolGlyph({ item }) {
-  // Always draw SOLID #000000 — parent .bg-symbol applies opacity once as a flattened group!
   switch (item.kind) {
     case 'num':
       return (
@@ -73,7 +71,6 @@ function SymbolGlyph({ item }) {
         </svg>
       );
     case 'refresh':
-      // Single clean merged silhouette feel (solid stroke inside isolated opacity group -> ZERO dark overlap!)
       return (
         <svg viewBox="0 0 100 100" fill="none">
           <path
@@ -92,7 +89,6 @@ function SymbolGlyph({ item }) {
         </svg>
       );
     case 'music':
-      // Solid #000000 stems + heads inside isolated opacity group -> ZERO dark overlap!
       return (
         <svg viewBox="0 0 100 100" fill="none">
           <path
@@ -168,8 +164,8 @@ export function AnimatedBackground({ calm = false }) {
       <div className="bg-blob bg-blob--orange" />
       <div className="bg-halftone" />
       <div className="bg-halftone-corners" />
-      <div className="bg-symbols" style={{ opacity: calm ? 0.62 : 1 }}>
-        {/* Single flattened opacity group: ZERO dark double-overlap even when flying symbols cross! */}
+      <div className="bg-symbols" style={{ opacity: calm ? 0.65 : 1 }}>
+        {/* Single flattened opacity + cinematic soft blur layer: ZERO dark overlap! */}
         <div className="bg-symbols-layer">
           {FLOATING_ITEMS.map((item, idx) => (
             <div

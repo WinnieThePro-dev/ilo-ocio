@@ -110,11 +110,12 @@
   overflow: hidden;
 }
 
-/* Single compositing opacity group: even crossing symbols NEVER darken where they overlap! */
+/* Single compositing opacity + blur group: even crossing symbols NEVER darken where they overlap! */
 .bg-symbols-layer {
   position: absolute;
   inset: 0;
-  opacity: 0.14;
+  opacity: 0.15;
+  filter: blur(7px);
   isolation: isolate;
 }
 

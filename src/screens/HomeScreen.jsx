@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { MainLogoIntro } from '../components/MainLogoIntro.jsx';
 import { MascotFace } from '../components/MascotFace.jsx';
-import { AboutIcon, SettingsIcon, SoundIcon, ReplayIcon } from '../components/GameIcons.jsx';
 import { SettingsModal } from '../components/SettingsModal.jsx';
 import { AboutModal } from '../components/AboutModal.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
@@ -92,7 +91,6 @@ export function HomeScreen({
             <MascotFace useExactMascot ringColor="#FFFFFF" eyeColor="#FFFFFF" />
           </div>
           <div className="enter-cta">
-            <SoundIcon size={24} />
             {t('tapToEnter')}
           </div>
           <div className="enter-sub">{t('tapToEnterSub')}</div>
@@ -109,7 +107,6 @@ export function HomeScreen({
             onClick={handleReplayIntro}
             title={t('replayIntro')}
           >
-            <ReplayIcon size={17} />
             {t('replayIntro')}
           </button>
           <button
@@ -129,11 +126,6 @@ export function HomeScreen({
           onAssembled={handleAssembled}
         />
 
-        {/* Tagline pill */}
-        <div className={`home-tagline ${buttonsReady ? 'home-tagline--visible' : ''}`}>
-          {t('tagline')}
-        </div>
-
         {/* Exact requested button layout: big START on top, ABOUT & SETTINGS split 50/50 underneath */}
         <div className="home-actions">
           <button
@@ -146,12 +138,6 @@ export function HomeScreen({
               onStart();
             }}
           >
-            <span className="btn-dot-cluster" aria-hidden="true">
-              <span className="btn-dot" style={{ background: '#F5831F' }} />
-              <span className="btn-dot" style={{ background: '#EF477A' }} />
-              <span className="btn-dot" style={{ background: '#4F66B0' }} />
-              <span className="btn-dot" style={{ background: '#7AC79B' }} />
-            </span>
             {t('start')}
           </button>
 
@@ -166,7 +152,6 @@ export function HomeScreen({
                 setAboutOpen(true);
               }}
             >
-              <AboutIcon size={24} />
               {t('about')}
             </button>
 
@@ -180,7 +165,6 @@ export function HomeScreen({
                 setSettingsOpen(true);
               }}
             >
-              <SettingsIcon size={24} />
               {t('settings')}
             </button>
           </div>

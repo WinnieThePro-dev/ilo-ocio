@@ -369,6 +369,46 @@ io.on('connection', (socket) => {
     });
   });
 
+  // WebRTC signaling relay for direct LAN P2P cursor DataChannels (~2-5ms latency!)
+  socket.on('rtc:offer', ({ targetPlayerId, sdp } = {}) => {
+    if (role !== 'host' || !joinedRoomCode || !targetPlayerId || !sdp) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room) return;
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target || !target.socketId) return;
+    io.to(target.socketId).emit('rtc:offer', {
+      fromSocketId: socket.id,
+      sdp,
+    });
+  });
+
+  socket.on('rtc:answer', ({ sdp } = {}) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId || !sdp) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !room.hostSocketId) return;
+    io.to(room.hostSocketId).emit('rtc:answer', {
+      playerId,
+      sdp,
+    });
+  });
+
+  socket.on('rtc:ice', ({ targetPlayerId, candidate } = {}) => {
+    if (!joinedRoomCode || !candidate) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room) return;
+    if (role === 'host' && targetPlayerId) {
+      const target = room.players.find((p) => p.id === targetPlayerId);
+      if (target && target.socketId) {
+        io.to(target.socketId).emit('rtc:ice', { candidate });
+      }
+    } else if (role === 'player' && playerId && room.hostSocketId) {
+      io.to(room.hostSocketId).emit('rtc:ice', {
+        playerId,
+        candidate,
+      });
+    }
+  });
+
   socket.on('crown:transfer', ({ targetPlayerId } = {}, ack) => {
     if (role !== 'player' || !joinedRoomCode || !playerId) return;
     const room = rooms.get(joinedRoomCode);

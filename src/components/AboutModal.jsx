@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { APP_CONFIG } from '../config.js';
 import { audioEngine } from '../audio/audioEngine.js';
 import { MascotFace } from './MascotFace.jsx';
-import { PartySparkIcon, FeedbackIcon } from './GameIcons.jsx';
 
 export function AboutModal({ open, onClose, lang, t }) {
   const [view, setView] = useState('info'); // info | feedback | sent
@@ -113,7 +112,6 @@ export function AboutModal({ open, onClose, lang, t }) {
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">
-            {view === 'info' ? <PartySparkIcon size={30} /> : <FeedbackIcon size={30} />}
             {view === 'info' ? t('aboutTitle') : t('feedbackTitle')}
           </h2>
           <button
@@ -185,7 +183,6 @@ export function AboutModal({ open, onClose, lang, t }) {
                 setView('feedback');
               }}
             >
-              <FeedbackIcon size={22} />
               {t('feedbackBtn')}
             </button>
           </>
