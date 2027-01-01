@@ -1,13 +1,11 @@
 import { ProceduralBGM } from './bgm.js';
 import { SFX } from './sfx.js';
-import { VoiceEngine } from './voice.js';
 
-const STORAGE_KEY = 'ilo_ocio_prefs_v1';
+const STORAGE_KEY = 'ilo_ocio_prefs_v2';
 
 const DEFAULT_PREFS = {
   lang: 'en',
   music: true,
-  voice: true,
   sfx: true,
 };
 
@@ -15,7 +13,12 @@ export function loadPrefs() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PREFS };
-    return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      lang: parsed.lang === 'ko' ? 'ko' : 'en',
+      music: parsed.music !== false,
+      sfx: parsed.sfx !== false,
+    };
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -23,7 +26,11 @@ export function loadPrefs() {
 
 export function savePrefs(prefs) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      lang: prefs.lang,
+      music: prefs.music,
+      sfx: prefs.sfx,
+    }));
   } catch {}
 }
 
@@ -33,9 +40,7 @@ class AudioEngine {
     this.masterGain = null;
     this.bgmGain = null;
     this.sfxGain = null;
-    this.voiceGain = null;
     this.bgm = new ProceduralBGM();
-    this.voice = new VoiceEngine();
     this.prefs = loadPrefs();
     this.desiredBgmMode = null;
   }
@@ -46,20 +51,16 @@ class AudioEngine {
       if (!AC) return null;
       this.ctx = new AC();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.85;
+      this.masterGain.gain.value = 0.88;
       this.masterGain.connect(this.ctx.destination);
 
       this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = this.prefs.music ? 0.55 : 0;
+      this.bgmGain.gain.value = this.prefs.music ? 0.58 : 0;
       this.bgmGain.connect(this.masterGain);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.prefs.sfx ? 0.9 : 0;
+      this.sfxGain.gain.value = this.prefs.sfx ? 0.92 : 0;
       this.sfxGain.connect(this.masterGain);
-
-      this.voiceGain = this.ctx.createGain();
-      this.voiceGain.gain.value = this.prefs.voice ? 1.0 : 0;
-      this.voiceGain.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -68,30 +69,25 @@ class AudioEngine {
   }
 
   unlock() {
-    const ctx = this.ensureContext();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      // Warm up voices list on iOS/Chrome
-      window.speechSynthesis.getVoices();
-    }
-    return ctx;
+    return this.ensureContext();
   }
 
   applyPrefs(nextPrefs) {
-    this.prefs = { ...this.prefs, ...nextPrefs };
+    this.prefs = {
+      lang: nextPrefs.lang === 'ko' ? 'ko' : 'en',
+      music: Boolean(nextPrefs.music),
+      sfx: Boolean(nextPrefs.sfx),
+    };
     savePrefs(this.prefs);
     if (this.ctx) {
       const t = this.ctx.currentTime;
-      this.bgmGain.gain.setTargetAtTime(this.prefs.music ? 0.55 : 0, t, 0.08);
-      this.sfxGain.gain.setTargetAtTime(this.prefs.sfx ? 0.9 : 0, t, 0.04);
-      this.voiceGain.gain.setTargetAtTime(this.prefs.voice ? 1.0 : 0, t, 0.04);
+      this.bgmGain.gain.setTargetAtTime(this.prefs.music ? 0.58 : 0, t, 0.08);
+      this.sfxGain.gain.setTargetAtTime(this.prefs.sfx ? 0.92 : 0, t, 0.04);
     }
     if (!this.prefs.music) {
       this.bgm.stop();
     } else if (this.desiredBgmMode && this.ctx) {
       this.bgm.start(this.ctx, this.bgmGain, this.desiredBgmMode);
-    }
-    if (!this.prefs.voice && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
     }
   }
 
@@ -100,7 +96,7 @@ class AudioEngine {
     if (!this.prefs.music) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    this.bgmGain.gain.setTargetAtTime(0.55, ctx.currentTime, 0.25);
+    this.bgmGain.gain.setTargetAtTime(0.58, ctx.currentTime, 0.25);
     this.bgm.start(ctx, this.bgmGain, mode);
   }
 
@@ -121,20 +117,6 @@ class AudioEngine {
     const ctx = this.ensureContext();
     if (!ctx || typeof SFX[name] !== 'function') return;
     SFX[name](ctx, this.sfxGain, ...args);
-  }
-
-  playIntroOrchestra() {
-    if (!this.prefs.voice) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    this.voice.playIntroOrchestra(ctx, this.voiceGain);
-  }
-
-  say(cue, extra = {}) {
-    if (!this.prefs.voice) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    this.voice.say(ctx, this.voiceGain, cue, this.prefs.lang, extra);
   }
 
   vibrate(pattern = 12) {

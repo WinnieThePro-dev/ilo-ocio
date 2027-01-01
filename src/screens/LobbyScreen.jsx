@@ -1,9 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { PLAYER_COLORS, getPlayerColor } from '../data/colors.js';
-import { MascotFace, CrownIcon } from '../components/MascotFace.jsx';
+import { MascotFace, ColorSwatchSvg, CrownIcon } from '../components/MascotFace.jsx';
+import { PlayersIcon, LinkIcon, PhoneIcon } from '../components/GameIcons.jsx';
 import { PlayerCursor } from '../components/PlayerCursor.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
+
+function smoothstep(v) {
+  const x = Math.max(0, Math.min(1, v));
+  return x * x * (3 - 2 * x);
+}
 
 export function LobbyScreen({
   roomState,
@@ -91,8 +97,7 @@ export function LobbyScreen({
     };
   }, [players.length]);
 
-  // ZERO-LAG 60-120fps requestAnimationFrame loop moving cursor DOM nodes directly!
-  // Zero React re-renders while players slide their phone trackpads!
+  // Silky 60-120fps requestAnimationFrame loop driving cursor position, turning & continuous static↔moving morph!
   useEffect(() => {
     let rafId = null;
 
@@ -109,39 +114,76 @@ export function LobbyScreen({
         const el = cursorElsRef.current[p.id];
         if (!el) continue;
 
-        const target = targets[p.id] || { x: p.x ?? 0.5, y: p.y ?? 0.5, vx: 0, vy: 0, moving: false, updatedAt: 0 };
+        const target = targets[p.id] || {
+          x: p.x ?? 0.5,
+          y: p.y ?? 0.5,
+          vx: 0,
+          vy: 0,
+          moving: false,
+          updatedAt: 0,
+        };
         let cur = smoothedRef.current[p.id];
         if (!cur) {
-          cur = { x: target.x, y: target.y, angle: 0 };
+          cur = { x: target.x, y: target.y, morph: 0, angle: 0, stopUntil: 0 };
           smoothedRef.current[p.id] = cur;
         }
 
-        // Ultra-snappy lerp (0.58) feels instant while smoothing network jitter!
+        // Smooth responsive follow (slightly calmer to pair with slower phone trackpad!)
         const dx = target.x - cur.x;
         const dy = target.y - cur.y;
-        cur.x += dx * 0.58;
-        cur.y += dy * 0.58;
+        cur.x += dx * 0.42;
+        cur.y += dy * 0.42;
 
         const px = cur.x * vw;
         const py = cur.y * vh;
         el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
 
-        // Determine if actively moving (recent packet or velocity)
+        // Detect active movement with slight hysteresis hold so morph never flickers
         const vmag = Math.hypot(target.vx || 0, target.vy || 0);
-        const moveActive = (Boolean(target.moving) && now - (target.updatedAt || 0) < 160) || vmag > 0.008;
+        const stepDist = Math.hypot(dx, dy);
+        const isMovingNow =
+          (Boolean(target.moving) && now - (target.updatedAt || 0) < 160) ||
+          vmag > 0.005 ||
+          stepDist > 0.003;
 
-        if (moveActive) {
-          el.classList.add('is-moving');
-          const rotEl = el.querySelector('.cursor-teardrop-rotator');
-          if (rotEl) {
-            // PDF teardrop nose points UP-LEFT (-120°); align smoothly along travel direction!
-            const travelDeg = (Math.atan2(target.vy || dy, target.vx || dx) * 180) / Math.PI;
-            const noseOffset = 120;
-            const desired = travelDeg + noseOffset;
-            rotEl.style.transform = `rotate(${desired.toFixed(1)}deg)`;
+        if (isMovingNow) {
+          cur.stopUntil = now + 110;
+          cur.morph += (1 - cur.morph) * 0.18;
+          // Shortest-arc angular lerp toward travel direction
+          const moveX = Math.abs(target.vx || 0) > 0.0005 ? target.vx : dx;
+          const moveY = Math.abs(target.vy || 0) > 0.0005 ? target.vy : dy;
+          if (Math.hypot(moveX, moveY) > 0.0008) {
+            const travelDeg = (Math.atan2(moveY, moveX) * 180) / Math.PI;
+            const desired = travelDeg + 120; // PDF teardrop nose points up-left (-120°)
+            const diff = ((desired - cur.angle + 540) % 360) - 180;
+            cur.angle += diff * 0.22;
           }
-        } else {
-          el.classList.remove('is-moving');
+        } else if (now > cur.stopUntil) {
+          cur.morph += (0 - cur.morph) * 0.11;
+        }
+
+        // Drive exact PDF circle ↔ teardrop + eyes continuously via morph (0..1)!
+        const m = Math.max(0, Math.min(1, cur.morph));
+        const e = smoothstep(m);
+        const staticEl = el.querySelector('.cursor-mode-static');
+        const movingEl = el.querySelector('.cursor-mode-moving');
+        const rotEl = el.querySelector('.cursor-teardrop-rotator');
+        const eyesEl = el.querySelector('.cursor-tip-eyes');
+
+        if (staticEl) {
+          staticEl.style.opacity = (1 - e).toFixed(3);
+          staticEl.style.transform = `scale(${(1 + 0.06 * m).toFixed(3)})`;
+        }
+        if (movingEl) {
+          movingEl.style.opacity = e.toFixed(3);
+          movingEl.style.transform = `scale(${(0.84 + 0.30 * m).toFixed(3)})`;
+        }
+        if (rotEl) {
+          rotEl.style.transform = `rotate(${cur.angle.toFixed(1)}deg)`;
+        }
+        if (eyesEl) {
+          const eyeScale = Math.max(0, Math.min(1, (m - 0.2) / 0.8));
+          eyesEl.style.transform = `scale(${eyeScale.toFixed(3)})`;
         }
 
         // Check cached swatch hover directly on DOM class (zero React re-render!)
@@ -232,7 +274,7 @@ export function LobbyScreen({
           </h1>
         </div>
         <div className="lobby-count-pill">
-          <span aria-hidden="true">👥</span>
+          <PlayersIcon size={22} />
           {t('playersJoined')}: {players.length} / 8
         </div>
       </header>
@@ -259,15 +301,17 @@ export function LobbyScreen({
 
           <div className="qr-helper-row">
             <button type="button" className="qr-mini-btn" onClick={handleCopyLink}>
-              🔗 {copied ? t('linkCopied') : t('copyLink')}
+              <LinkIcon size={16} />
+              {copied ? t('linkCopied') : t('copyLink')}
             </button>
             <button type="button" id="open-test-phone-btn" className="qr-mini-btn" onClick={handleOpenTestPhone}>
-              📱 {t('openTestPhone')}
+              <PhoneIcon size={16} />
+              {t('openTestPhone')}
             </button>
           </div>
         </div>
 
-        {/* Right: 12 Color Choices (3 × 4 grid matching ilo_ocio.pdf!) */}
+        {/* Right: 12 Color Choices (EXACT PDF 3 × 4 grid: no eyes when unchosen, thick ring + exact eyes when chosen!) */}
         <div className="colors-panel">
           <div className="colors-header">
             <div className="colors-title">{t('colorsTitle')}</div>
@@ -298,15 +342,7 @@ export function LobbyScreen({
                     }
                   }}
                 >
-                  <div className="color-swatch-inner" style={{ background: color.hex }}>
-                    <MascotFace
-                      fill={color.hex}
-                      ringColor="transparent"
-                      eyeColor={color.eye || '#000000'}
-                      ringWidth={0}
-                      style={{ width: '100%', height: '100%' }}
-                    />
-                  </div>
+                  <ColorSwatchSvg color={color} chosen={isChosen} />
                   {owner && (
                     <span className="color-swatch-badge" title={owner.nickname}>
                       {owner.number}
@@ -359,7 +395,6 @@ export function LobbyScreen({
             disabled={!canStart}
             onClick={() => {
               audioEngine.playSfx('gameStartFanfare');
-              audioEngine.say('gameStart');
               onStartGame();
             }}
           >

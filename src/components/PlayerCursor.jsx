@@ -6,8 +6,9 @@ import { CrownIcon } from './MascotFace.jsx';
 /**
  * Exact cursor component extracted straight from Win Kim's ilo_ocio.pdf!
  * - Uses GPU-composited transform (forwarded via ref for ZERO-LAG 120fps movement!)
- * - Stationary: exact chunky black ring + colored disc (`cursorStatic`) + upright HeadLineA number
- * - Moving: exact asymmetric Illustrator teardrop WITH the 2 tiny cute eyes on the tip (`cursorMoving`)!
+ * - Continuous smooth morph (0..1) driven directly inside LobbyScreen's rAF loop:
+ *     0 = exact chunky black ring + colored disc (`cursorStatic`)
+ *     1 = exact asymmetric Illustrator teardrop WITH the 2 tiny eyes on the tip (`cursorMoving`)
  */
 export const PlayerCursor = React.forwardRef(function PlayerCursor(
   { player, isCrown, tappedAt },
@@ -36,7 +37,7 @@ export const PlayerCursor = React.forwardRef(function PlayerCursor(
 
         {isCrown && <CrownIcon className="player-cursor-crown" />}
 
-        {/* Stationary exact PDF circle */}
+        {/* Stationary exact PDF circle (smoothly cross-faded & scaled via rAF) */}
         <svg viewBox={st.viewBox} className="player-cursor-shape cursor-mode-static">
           <path d={st.paths[0].d} fill="#000000" fillRule="evenodd" />
           <path d={st.paths[1].d} fill={fill} />
@@ -44,11 +45,21 @@ export const PlayerCursor = React.forwardRef(function PlayerCursor(
 
         {/* Moving exact PDF asymmetric teardrop WITH tiny cute eyes on the tip! */}
         <svg viewBox={mv.viewBox} className="player-cursor-shape cursor-mode-moving">
-          <g className="cursor-teardrop-rotator" style={{ transformOrigin: `${mv.paths[1].cx}px ${mv.paths[1].cy}px` }}>
+          <g
+            className="cursor-teardrop-rotator"
+            style={{ transformOrigin: `${mv.paths[1].cx}px ${mv.paths[1].cy}px` }}
+          >
             <path d={mv.paths[0].d} fill="#000000" fillRule="evenodd" />
             <path d={mv.paths[1].d} fill={fill} />
-            <path d={mv.paths[2].d} fill="#000000" />
-            <path d={mv.paths[3].d} fill="#000000" />
+            <g
+              className="cursor-tip-eyes"
+              style={{
+                transformOrigin: `${(mv.paths[2].cx + mv.paths[3].cx) / 2}px ${(mv.paths[2].cy + mv.paths[3].cy) / 2}px`,
+              }}
+            >
+              <path d={mv.paths[2].d} fill="#000000" />
+              <path d={mv.paths[3].d} fill="#000000" />
+            </g>
           </g>
         </svg>
 

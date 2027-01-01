@@ -20,10 +20,10 @@ import { audioEngine } from '../audio/audioEngine.js';
  */
 function appleAccelGain(speedPxPerMs) {
   const s = Math.max(0, speedPxPerMs);
-  if (s < 0.14) return 0.92;
-  if (s < 0.45) return 0.92 + ((s - 0.14) / 0.31) * 0.85;
-  if (s < 1.1) return 1.77 + ((s - 0.45) / 0.65) * 1.15;
-  return Math.min(3.4, 2.92 + (s - 1.1) * 0.35);
+  if (s < 0.16) return 0.48;
+  if (s < 0.5) return 0.48 + ((s - 0.16) / 0.34) * 0.47;
+  if (s < 1.15) return 0.95 + ((s - 0.5) / 0.65) * 0.48;
+  return Math.min(1.65, 1.43 + (s - 1.15) * 0.22);
 }
 
 export function ControllerScreen({ t, lang }) {
@@ -202,9 +202,9 @@ export function ControllerScreen({ t, lang }) {
     const speed = Math.hypot(rawDx, rawDy) / dt;
     const gain = appleAccelGain(speed);
 
-    const normScale = 1 / Math.max(240, window.innerWidth * 0.85);
+    const normScale = 1 / Math.max(480, window.innerWidth * 1.55);
     const nx = rawDx * gain * normScale;
-    const ny = rawDy * gain * normScale * 1.15;
+    const ny = rawDy * gain * normScale * 1.12;
 
     let nextX = cursorRef.current.x + nx;
     let nextY = cursorRef.current.y + ny;
@@ -237,12 +237,12 @@ export function ControllerScreen({ t, lang }) {
     const step = (now) => {
       const dt = Math.max(8, Math.min(40, now - last));
       last = now;
-      const decay = Math.pow(0.86, dt / 16.67);
+      const decay = Math.pow(0.84, dt / 16.67);
       vx *= decay;
       vy *= decay;
 
       const speed = Math.hypot(vx, vy);
-      if (speed < 0.0014) {
+      if (speed < 0.0012) {
         emitCursor(false, 0, 0, true);
         coastRafRef.current = null;
         return;
@@ -462,7 +462,12 @@ export function ControllerScreen({ t, lang }) {
                 </div>
                 <div style={{ minWidth: 0 }}>
                   <div className="ctrl-name">{joinedPlayer.nickname}</div>
-                  {isCrown && <div className="ctrl-crown-status">👑 {t('youAreCrown')}</div>}
+                  {isCrown && (
+                    <div className="ctrl-crown-status" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <CrownIcon style={{ width: 15, height: 12 }} />
+                      {t('youAreCrown')}
+                    </div>
+                  )}
                 </div>
               </div>
 

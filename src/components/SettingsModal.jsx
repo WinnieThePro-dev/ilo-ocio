@@ -1,5 +1,6 @@
 import React from 'react';
 import { audioEngine } from '../audio/audioEngine.js';
+import { SettingsIcon, GlobeIcon, MusicIcon, SfxIcon } from './GameIcons.jsx';
 
 function SwitchToggle({ isOn, onToggle, labelOn, labelOff, ariaLabel }) {
   return (
@@ -31,14 +32,10 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
   const toggle = (key) => {
     const nextVal = !prefs[key];
     onUpdatePrefs({ [key]: nextVal });
-    // Play toggle SFX (if turning SFX on, unlock & play immediately!)
     if (key === 'sfx') {
       if (nextVal) setTimeout(() => audioEngine.playSfx('toggle', true), 20);
     } else {
       audioEngine.playSfx('toggle', nextVal);
-    }
-    if (key === 'voice' && nextVal) {
-      setTimeout(() => audioEngine.say('ready'), 80);
     }
   };
 
@@ -46,7 +43,6 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
     if (prefs.lang === lang) return;
     onUpdatePrefs({ lang });
     audioEngine.playSfx('click');
-    setTimeout(() => audioEngine.say('welcome'), 90);
   };
 
   return (
@@ -63,7 +59,7 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">
-            <span aria-hidden="true">⚙️</span>
+            <SettingsIcon size={32} />
             {t('settingsTitle')}
           </h2>
           <button
@@ -87,10 +83,7 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
           <div className="setting-row">
             <div className="setting-label">
               <span className="setting-icon" style={{ background: '#7AC79B' }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.4">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-                </svg>
+                <GlobeIcon size={22} />
               </span>
               {t('language')}
             </div>
@@ -118,11 +111,7 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
           <div className="setting-row">
             <div className="setting-label">
               <span className="setting-icon" style={{ background: '#F5831F' }}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18V5l12-2v13" />
-                  <circle cx="6" cy="18" r="3" />
-                  <circle cx="18" cy="16" r="3" />
-                </svg>
+                <MusicIcon size={22} />
               </span>
               {t('music')}
             </div>
@@ -135,35 +124,11 @@ export function SettingsModal({ open, onClose, prefs, onUpdatePrefs, t }) {
             />
           </div>
 
-          {/* Voice On / Off */}
-          <div className="setting-row">
-            <div className="setting-label">
-              <span className="setting-icon" style={{ background: '#EF477A' }}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="9" y="2" width="6" height="12" rx="3" />
-                  <path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8" />
-                </svg>
-              </span>
-              {t('voice')}
-            </div>
-            <SwitchToggle
-              isOn={prefs.voice}
-              onToggle={() => toggle('voice')}
-              labelOn={t('on')}
-              labelOff={t('off')}
-              ariaLabel={t('voice')}
-            />
-          </div>
-
           {/* Sound Effects On / Off */}
           <div className="setting-row">
             <div className="setting-label">
               <span className="setting-icon" style={{ background: '#4F66B0' }}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                  <path d="M19 5a9.5 9.5 0 0 1 0 14" />
-                </svg>
+                <SfxIcon size={22} />
               </span>
               {t('sfx')}
             </div>

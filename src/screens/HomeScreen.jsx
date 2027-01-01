@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MainLogoIntro } from '../components/MainLogoIntro.jsx';
 import { MascotFace } from '../components/MascotFace.jsx';
+import { AboutIcon, SettingsIcon, SoundIcon, ReplayIcon } from '../components/GameIcons.jsx';
 import { SettingsModal } from '../components/SettingsModal.jsx';
 import { AboutModal } from '../components/AboutModal.jsx';
 import { audioEngine } from '../audio/audioEngine.js';
@@ -20,15 +21,14 @@ export function HomeScreen({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
 
-  // If returning to Home from Lobby, play the assembly fresh & restart Home BGM!
+  // Play the assembly fresh & let the orchestral fanfare land before starting the upgraded Home BGM!
   useEffect(() => {
     if (entered) {
       setIntroActive(true);
       setButtonsReady(false);
-      // Let orchestra play cleanly first, then gently start Home BGM
       const bgmTimer = setTimeout(() => {
         audioEngine.startBgm('home');
-      }, 2400);
+      }, 2800);
       return () => clearTimeout(bgmTimer);
     }
   }, [entered, replayKey]);
@@ -44,7 +44,6 @@ export function HomeScreen({
     }, 280);
   };
 
-  // Allow keyboard Enter/Space to unlock the splash effortlessly
   useEffect(() => {
     if (entered) return;
     const onKey = (e) => {
@@ -79,7 +78,7 @@ export function HomeScreen({
 
   return (
     <>
-      {/* Sleek black Tap-to-Play gate to guarantee audio & orchestra voice unlock */}
+      {/* Sleek black Tap-to-Play gate to unlock Web Audio reliably */}
       {!entered && (
         <div
           id="enter-gate"
@@ -93,7 +92,7 @@ export function HomeScreen({
             <MascotFace useExactMascot ringColor="#FFFFFF" eyeColor="#FFFFFF" />
           </div>
           <div className="enter-cta">
-            <span aria-hidden="true">🔊</span>
+            <SoundIcon size={24} />
             {t('tapToEnter')}
           </div>
           <div className="enter-sub">{t('tapToEnterSub')}</div>
@@ -110,7 +109,7 @@ export function HomeScreen({
             onClick={handleReplayIntro}
             title={t('replayIntro')}
           >
-            <span aria-hidden="true">↻</span>
+            <ReplayIcon size={17} />
             {t('replayIntro')}
           </button>
           <button
@@ -144,7 +143,6 @@ export function HomeScreen({
             onMouseEnter={() => audioEngine.playSfx('hover')}
             onClick={() => {
               audioEngine.playSfx('startPress');
-              audioEngine.say('gameStart');
               onStart();
             }}
           >
@@ -168,7 +166,7 @@ export function HomeScreen({
                 setAboutOpen(true);
               }}
             >
-              <span aria-hidden="true">✨</span>
+              <AboutIcon size={24} />
               {t('about')}
             </button>
 
@@ -182,7 +180,7 @@ export function HomeScreen({
                 setSettingsOpen(true);
               }}
             >
-              <span aria-hidden="true">⚙️</span>
+              <SettingsIcon size={24} />
               {t('settings')}
             </button>
           </div>

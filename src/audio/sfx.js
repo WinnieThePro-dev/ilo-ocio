@@ -102,14 +102,62 @@ export const SFX = {
 
   // --- Intro Logo Assembly Personality SFX ---
 
-  // Letter chunks sliding in
+  // Letter chunks sliding & string-arrow spinning in
   letterSlide(ctx, dest, pitch = 1) {
     playNoise(ctx, dest, { duration: 0.14, gain: 0.06, freq: 950 * pitch, q: 1.2 });
     playTone(ctx, dest, { type: 'triangle', freq: 220 * pitch, endFreq: 420 * pitch, duration: 0.16, gain: 0.14 });
   },
+  letterArrow(ctx, dest, pitch = 1) {
+    playNoise(ctx, dest, { duration: 0.16, gain: 0.08, freq: 1850 * pitch, q: 2.0 });
+    playTone(ctx, dest, { type: 'triangle', freq: 320 * pitch, endFreq: 980 * pitch, duration: 0.14, gain: 0.11, attack: 0.004 });
+  },
+  letterSpin(ctx, dest, pitch = 1) {
+    playTone(ctx, dest, { type: 'sine', freq: 440 * pitch, endFreq: 780 * pitch, duration: 0.13, gain: 0.12, attack: 0.005 });
+    playTone(ctx, dest, { type: 'triangle', freq: 880 * pitch, endFreq: 520 * pitch, start: 0.06, duration: 0.11, gain: 0.07 });
+    playNoise(ctx, dest, { start: 0.02, duration: 0.11, gain: 0.04, freq: 2600 * pitch, q: 1.5 });
+  },
   letterSnap(ctx, dest, pitch = 1) {
     playTone(ctx, dest, { type: 'sine', freq: 340 * pitch, endFreq: 190 * pitch, duration: 0.08, gain: 0.22, attack: 0.003 });
     playTone(ctx, dest, { type: 'triangle', freq: 680 * pitch, endFreq: 860 * pitch, duration: 0.06, gain: 0.09, attack: 0.003 });
+  },
+  // Lush instrumental orchestral chord fanfare for logo lock-in (zero voice!)
+  introFanfare(ctx, dest) {
+    // Punchy timpani thump
+    playTone(ctx, dest, { type: 'sine', freq: 146.83, endFreq: 65.41, duration: 0.42, gain: 0.34, attack: 0.004 });
+    // Warm orchestral chord swell (C major 9 rising shimmer)
+    const brass = [261.63, 329.63, 392.0, 493.88, 587.33];
+    brass.forEach((f, i) => {
+      const t = now(ctx) + i * 0.02;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(f, t);
+      osc2.frequency.setValueAtTime(f * 2, t);
+      osc1.detune.setValueAtTime((i % 2 === 0 ? -1 : 1) * 5, t);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(900, t);
+      lp.frequency.exponentialRampToValueAtTime(3400, t + 0.14);
+      lp.frequency.exponentialRampToValueAtTime(1400, t + 0.95);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+      osc1.connect(lp);
+      osc2.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc1.start(t);
+      osc2.start(t);
+      osc1.stop(t + 1.1);
+      osc2.stop(t + 1.1);
+    });
+    // Sparkling bell crest
+    [1046.5, 1318.51, 1567.98].forEach((f, i) => {
+      playTone(ctx, dest, { type: 'sine', freq: f, start: 0.08 + i * 0.05, duration: 0.55, gain: 0.09, attack: 0.004 });
+    });
+    playNoise(ctx, dest, { duration: 0.22, gain: 0.055, freq: 4200, type: 'highpass' });
   },
 
   // Ball #1: Orange (The Hyper One) — fast zip + double boing!

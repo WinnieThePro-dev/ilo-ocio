@@ -92,11 +92,13 @@
 
 /* Left QR Card */
 .qr-panel {
-  background: rgba(255, 253, 248, 0.94);
+  background-color: rgba(255, 253, 248, 0.96);
+  background-image: radial-gradient(rgba(0, 0, 0, 0.032) 1px, transparent 1px);
+  background-size: 12px 12px;
   backdrop-filter: blur(10px);
   border: var(--border-thick);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-card);
+  box-shadow: 7px 11px 0 #000000, -4px -3px 0 rgba(79, 102, 176, 0.38), 0 24px 48px rgba(0, 0, 0, 0.18);
   padding: clamp(18px, 2.6vh, 28px);
   display: flex;
   flex-direction: column;
@@ -110,7 +112,7 @@
 .qr-heading {
   font-family: var(--font-display);
   font-size: clamp(1.2rem, 2.1vw, 1.55rem);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .qr-sub {
@@ -125,7 +127,7 @@
   background: #FFFFFF;
   border: var(--border-thick);
   border-radius: var(--r-lg);
-  box-shadow: 0 6px 0 #000000;
+  box-shadow: 0 6px 0 #000000, -3px 3px 0 rgba(245, 131, 31, 0.55);
   width: min(280px, 30vh, 100%);
   aspect-ratio: 1 / 1;
   display: flex;
@@ -149,6 +151,7 @@
   background: #000000;
   color: #FFFFFF;
   font-family: var(--font-display);
+  box-shadow: -3px 3px 0 rgba(239, 71, 122, 0.7), 3px -2px 0 rgba(122, 199, 155, 0.7);
 }
 
 .room-code-label {
@@ -159,7 +162,7 @@
 
 .room-code-value {
   font-size: 1.45rem;
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.18em;
 }
 
@@ -178,7 +181,7 @@
   box-shadow: 0 3px 0 #000000;
   font-family: var(--font-display);
   font-size: 0.84rem;
-  font-weight: 700;
+  font-weight: 400;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -188,7 +191,7 @@
 .qr-mini-btn:hover {
   transform: translateY(-2px);
   background: #FFF7D6;
-  box-shadow: 0 5px 0 #000000;
+  box-shadow: 0 5px 0 #000000, -2px 2px 0 rgba(245, 131, 31, 0.6);
 }
 
 .qr-mini-btn:active {
@@ -198,11 +201,13 @@
 
 /* Right 12-Color Choices Panel (3 rows × 4 columns matching PDF!) */
 .colors-panel {
-  background: rgba(255, 253, 248, 0.92);
+  background-color: rgba(255, 253, 248, 0.96);
+  background-image: radial-gradient(rgba(0, 0, 0, 0.032) 1px, transparent 1px);
+  background-size: 12px 12px;
   backdrop-filter: blur(10px);
   border: var(--border-thick);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-card);
+  box-shadow: 7px 11px 0 #000000, 4px -3px 0 rgba(239, 71, 122, 0.36), 0 24px 48px rgba(0, 0, 0, 0.18);
   padding: clamp(18px, 2.6vh, 28px) clamp(18px, 2.6vw, 32px);
   display: flex;
   flex-direction: column;
@@ -239,59 +244,64 @@
   padding: 6px 2px;
 }
 
-/* Color Swatch Circle matching PDF "when not chosen" vs "when chosen"! */
+/* Exact PDF Color Swatch SVG button — NO extra CSS rings or inner borders! */
 .color-swatch-btn {
   position: relative;
-  width: clamp(64px, 11vh, 102px);
+  width: clamp(66px, 11.4vh, 108px);
   aspect-ratio: 1 / 1;
   border-radius: 50%;
-  padding: 5px;
+  padding: 0;
   background: transparent;
-  border: 2.5px solid #000000;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition:
-    transform 0.22s var(--ease-spring),
-    border-width 0.16s ease,
-    background 0.16s ease,
-    box-shadow 0.2s var(--ease-spring);
+  transition: transform 0.22s var(--ease-spring), filter 0.2s ease;
 }
 
 .color-swatch-btn:hover {
-  transform: scale(1.09) rotate(-3deg);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.16);
+  transform: scale(1.1) rotate(-3deg);
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.2));
 }
 
 .color-swatch-btn--hovered {
-  transform: scale(1.13);
-  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.95), 0 12px 24px rgba(0, 0, 0, 0.22);
+  transform: scale(1.14);
+  filter: drop-shadow(0 0 0 rgba(0,0,0,0)) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.24));
 }
 
-/* When CHOSEN: chunky bold black ring + crisp white gap (exact PDF look!) */
 .color-swatch-btn--chosen {
-  border: 7px solid #000000;
-  background: #FFFFFF;
-  padding: 4px;
-  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.22);
-  animation: swatchLock 0.36s var(--ease-spring);
+  animation: swatchLock 0.38s var(--ease-spring);
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.18));
+}
+
+.swatch-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.swatch-ring-outer,
+.swatch-ring-white,
+.swatch-ring-color {
+  transition: r 0.28s var(--ease-spring);
+}
+
+.swatch-eyes {
+  opacity: 0;
+  transform: scale(0.15) rotate(-18deg);
+  transition: opacity 0.2s ease, transform 0.34s cubic-bezier(0.34, 1.75, 0.64, 1);
+}
+
+.swatch-svg--chosen .swatch-eyes {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
 }
 
 @keyframes swatchLock {
   0%   { transform: scale(0.84); }
-  60%  { transform: scale(1.14); }
+  58%  { transform: scale(1.13); }
   100% { transform: scale(1); }
-}
-
-.color-swatch-inner {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  border: 2px solid #000000;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .color-swatch-badge {
@@ -438,27 +448,20 @@
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25));
 }
 
-/* Toggle exact PDF static circle vs moving teardrop with tip eyes! */
+/* Driven continuously (0..1) inside LobbyScreen rAF loop — buttery smooth! */
 .player-cursor .cursor-mode-moving {
   opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 0.08s ease, transform 0.1s var(--ease-spring);
+  transform: scale(0.84);
+  will-change: opacity, transform;
 }
 .player-cursor .cursor-mode-static {
   opacity: 1;
   transform: scale(1);
-  transition: opacity 0.08s ease;
+  will-change: opacity, transform;
 }
-.player-cursor.is-moving .cursor-mode-static {
-  opacity: 0;
-}
-.player-cursor.is-moving .cursor-mode-moving {
-  opacity: 1;
-  transform: scale(1.16);
-}
-
-.cursor-teardrop-rotator {
-  transition: transform 0.05s linear;
+.cursor-teardrop-rotator,
+.cursor-tip-eyes {
+  will-change: transform;
 }
 
 .player-cursor-num {

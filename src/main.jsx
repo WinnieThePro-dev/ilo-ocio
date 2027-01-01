@@ -78,7 +78,6 @@ function HostApp() {
 
     socket.on('player:joined', ({ player }) => {
       audioEngine.playSfx('playerJoin', player.number);
-      audioEngine.say('playerJoin', { number: player.number });
       showToast(
         langRef.current === 'ko'
           ? `${player.nickname} (P${player.number}) 입장!`
@@ -87,11 +86,7 @@ function HostApp() {
     });
 
     socket.on('player:color-changed', ({ playerId, colorIndex }) => {
-      const color = getPlayerColor(colorIndex);
       audioEngine.playSfx('colorPick', colorIndex);
-      if (color) {
-        audioEngine.say('colorPick', { colorName: langRef.current === 'ko' ? color.ko : color.en });
-      }
       setTappedMap((prev) => ({ ...prev, [playerId]: Date.now() }));
     });
 
@@ -109,13 +104,11 @@ function HostApp() {
 
     socket.on('crown:transferred', ({ toNickname }) => {
       audioEngine.playSfx('crownTransfer');
-      audioEngine.say('crown');
-      showToast(`👑 ${toNickname}`);
+      showToast(langRef.current === 'ko' ? `새 방장: ${toNickname}` : `New Leader: ${toNickname}`);
     });
 
     socket.on('game:started', () => {
       audioEngine.playSfx('gameStartFanfare');
-      audioEngine.say('gameStart');
       setScreen('ready');
     });
 
@@ -138,7 +131,6 @@ function HostApp() {
     setLoading(false);
     if (dest === 'lobby') {
       audioEngine.startBgm('lobby');
-      audioEngine.say('ready');
     } else if (dest === 'home') {
       audioEngine.startBgm('home');
     }

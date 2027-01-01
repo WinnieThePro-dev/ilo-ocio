@@ -3,7 +3,7 @@ export const TRANSLATIONS = {
     // Entry / Intro
     tapToEnter: 'TAP TO PLAY',
     tapToEnterSub: 'Turn your sound on for the best experience!',
-    soundReady: 'Audio & Voice On',
+    soundReady: 'Music & SFX On',
     replayIntro: 'Replay Intro',
 
     // Home buttons
@@ -124,7 +124,7 @@ export const TRANSLATIONS = {
     // Entry / Intro
     tapToEnter: '터치하여 시작',
     tapToEnterSub: '소리를 켜면 더 재밌어요!',
-    soundReady: '사운드 & 보이스 ON',
+    soundReady: '음악 & 효과음 ON',
     replayIntro: '인트로 다시보기',
 
     // Home buttons

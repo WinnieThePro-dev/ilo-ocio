@@ -6,7 +6,7 @@ import { audioEngine } from '../audio/audioEngine.js';
  * Pure black loading screen (matches ilo_ocio.pdf):
  * - BGM stops cleanly while loading
  * - Logo enters small → normal with spring fade
- * - Every ~1 second, the 4 colored balls & white contour rotate 90° clockwise
+ * - Every ~1 second, ONLY the 4 colored balls & white clover rotate 90° clockwise; eyes stay still!
  * - Exits normal → large fade, then black screen fades away!
  */
 export function LoadingScreen({ visible, onComplete, durationMs = 2600 }) {
@@ -20,7 +20,6 @@ export function LoadingScreen({ visible, onComplete, durationMs = 2600 }) {
       return;
     }
 
-    // Remove BGM during loading screen as requested!
     audioEngine.stopBgm({ fade: 0.25 });
     audioEngine.playSfx('loadingIn');
     setRotation(0);
@@ -60,12 +59,7 @@ export function LoadingScreen({ visible, onComplete, durationMs = 2600 }) {
   return (
     <div className={`loading-overlay loading-overlay--${stage}`} role="status" aria-label="Loading">
       <div className={`loading-logo-wrap loading-logo-wrap--${stage}`}>
-        <div
-          className="loading-logo-spinner"
-          style={{ transform: `rotate(${rotation}deg)` }}
-        >
-          <SimpleLogo />
-        </div>
+        <SimpleLogo rotation={rotation} className="loading-logo-svg" />
       </div>
     </div>
   );

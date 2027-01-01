@@ -2,8 +2,7 @@ import React from 'react';
 import { EXACT_VECTORS } from '../data/exactVectors.js';
 
 // Exact signature ilo ocio mascot face extracted straight from Win Kim's ilo_ocio.pdf!
-// - When used as the standalone mascot icon (ringOnly=false), renders the EXACT squishy thick donut ring + exact tilted round eyes!
-// - When used inside the 12 color swatches (filledDisc=true), renders the exact colored circle + exact round dot eyes matching the PDF tilt!
+// - When used as the standalone mascot icon (useExactMascot=true), renders the EXACT squishy thick donut ring + exact tilted round eyes!
 export function MascotFace({
   fill = '#FFFFFF',
   ringColor = '#000000',
@@ -25,7 +24,6 @@ export function MascotFace({
     );
   }
 
-  // Exact PDF color swatch / inner circle look: tiny round eyes tilted slightly UP-RIGHT (+14° in screen coords, matching PDF!)
   const r = ringWidth > 0 ? 50 - ringWidth / 2 : 49;
   return (
     <svg viewBox="0 0 100 100" className={className} style={style} aria-hidden="true">
@@ -39,6 +37,65 @@ export function MascotFace({
       />
       <circle cx="42.2" cy="52.4" r="4.4" fill={eyeColor} />
       <circle cx="57.8" cy="48.1" r="4.4" fill={eyeColor} />
+    </svg>
+  );
+}
+
+/**
+ * Exact Color Choice Swatch SVG extracted straight from Win Kim's ilo_ocio.pdf!
+ * - When NOT chosen: thin outer black circle (r=50.85), generous white circle (r=47.23),
+ *   solid colored circle (r=37.77, NO inner black border), NO eyes.
+ * - When CHOSEN: thick chunky black outer circle (r=55.07), crisp white gap (r=39.35),
+ *   solid colored circle (r=34.39, NO inner black border), AND the 2 exact off-center
+ *   round #000000 eyes that spring-pop in!
+ */
+export function ColorSwatchSvg({ color, chosen = false, className = '', style = {} }) {
+  const sw = EXACT_VECTORS.colorSwatch;
+  const c = sw.center;
+  const u = sw.unchosen;
+  const ch = sw.chosen;
+
+  return (
+    <svg
+      viewBox={sw.viewBox}
+      className={`swatch-svg ${chosen ? 'swatch-svg--chosen' : ''} ${className}`}
+      style={style}
+      aria-hidden="true"
+    >
+      {/* Outer black ring */}
+      <circle
+        cx={c}
+        cy={c}
+        r={chosen ? ch.outerR : u.outerR}
+        fill="#000000"
+        className="swatch-ring-outer"
+      />
+      {/* Crisp white gap */}
+      <circle
+        cx={c}
+        cy={c}
+        r={chosen ? ch.whiteR : u.whiteR}
+        fill="#FFFFFF"
+        className="swatch-ring-white"
+      />
+      {/* Solid color fill — NO inner black border (matches PDF!) */}
+      <circle
+        cx={c}
+        cy={c}
+        r={chosen ? ch.colorR : u.colorR}
+        fill={color.hex}
+        className="swatch-ring-color"
+      />
+      {/* Two exact PDF off-center tilted round #000000 eyes — ONLY shown when chosen! */}
+      <g
+        className="swatch-eyes"
+        style={{
+          transformOrigin: `${(ch.eye1.cx + ch.eye2.cx) / 2}px ${(ch.eye1.cy + ch.eye2.cy) / 2}px`,
+        }}
+      >
+        <circle cx={ch.eye1.cx} cy={ch.eye1.cy} r={ch.eye1.r} fill={color.eye || '#000000'} />
+        <circle cx={ch.eye2.cx} cy={ch.eye2.cy} r={ch.eye2.r} fill={color.eye || '#000000'} />
+      </g>
     </svg>
   );
 }

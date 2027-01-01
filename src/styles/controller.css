@@ -29,10 +29,12 @@
 .ctrl-join-card {
   width: 100%;
   max-width: 390px;
-  background: rgba(255, 253, 248, 0.96);
+  background-color: rgba(255, 253, 248, 0.96);
+  background-image: radial-gradient(rgba(0, 0, 0, 0.032) 1px, transparent 1px);
+  background-size: 12px 12px;
   border: var(--border-thick);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-card);
+  box-shadow: 7px 11px 0 #000000, -4px -3px 0 rgba(245, 131, 31, 0.42), 0 24px 48px rgba(0, 0, 0, 0.2);
   padding: 28px 22px 24px;
   display: flex;
   flex-direction: column;
