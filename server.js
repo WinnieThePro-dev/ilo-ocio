@@ -18,6 +18,9 @@ app.use(express.json({ limit: '100kb' }));
 
 const server = http.createServer(app);
 const io = new Server(server, {
+  perMessageDeflate: false,
+  pingInterval: 10000,
+  pingTimeout: 5000,
   cors: {
     origin: '*',
     methods: ['GET', 'POST'],
@@ -341,7 +344,7 @@ io.on('connection', (socket) => {
     player.y = cy;
 
     if (room.hostSocketId) {
-      io.to(room.hostSocketId).emit('cursor:move', {
+      io.volatile.to(room.hostSocketId).emit('cursor:move', {
         playerId,
         x: cx,
         y: cy,

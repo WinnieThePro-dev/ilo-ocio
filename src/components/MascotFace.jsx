@@ -1,59 +1,44 @@
 import React from 'react';
+import { EXACT_VECTORS } from '../data/exactVectors.js';
 
-// Signature ilo ocio mascot face: circle with two cute tilted oval eyes (from ilo_ocio.pdf!)
+// Exact signature ilo ocio mascot face extracted straight from Win Kim's ilo_ocio.pdf!
+// - When used as the standalone mascot icon (ringOnly=false), renders the EXACT squishy thick donut ring + exact tilted round eyes!
+// - When used inside the 12 color swatches (filledDisc=true), renders the exact colored circle + exact round dot eyes matching the PDF tilt!
 export function MascotFace({
   fill = '#FFFFFF',
   ringColor = '#000000',
   eyeColor = '#000000',
-  ringWidth = 10,
-  eyeTilt = -14,
-  blink = false,
+  ringWidth = 0,
+  useExactMascot = false,
   className = '',
   style = {},
 }) {
-  const innerR = 50 - ringWidth / 2;
+  if (useExactMascot) {
+    const m = EXACT_VECTORS.mascot;
+    return (
+      <svg viewBox={m.viewBox} className={className} style={style} aria-hidden="true">
+        {/* Path 0 is the exact squishy thick donut ring; paths 1 & 2 are the exact tilted round eyes */}
+        <path d={m.paths[0].d} fill={ringColor} fillRule="evenodd" />
+        <path d={m.paths[1].d} fill={eyeColor} />
+        <path d={m.paths[2].d} fill={eyeColor} />
+      </svg>
+    );
+  }
+
+  // Exact PDF color swatch / inner circle look: tiny round eyes tilted slightly UP-RIGHT (+14° in screen coords, matching PDF!)
+  const r = ringWidth > 0 ? 50 - ringWidth / 2 : 49;
   return (
-    <svg
-      viewBox="0 0 100 100"
-      className={className}
-      style={style}
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 100 100" className={className} style={style} aria-hidden="true">
       <circle
         cx="50"
         cy="50"
-        r={innerR}
+        r={r}
         fill={fill}
-        stroke={ringColor}
+        stroke={ringWidth > 0 ? ringColor : 'none'}
         strokeWidth={ringWidth}
       />
-      {blink ? (
-        <>
-          <line
-            x1="34"
-            y1="52"
-            x2="45"
-            y2="49"
-            stroke={eyeColor}
-            strokeWidth="5.2"
-            strokeLinecap="round"
-          />
-          <line
-            x1="54"
-            y1="47"
-            x2="65"
-            y2="44"
-            stroke={eyeColor}
-            strokeWidth="5.2"
-            strokeLinecap="round"
-          />
-        </>
-      ) : (
-        <g transform={`rotate(${eyeTilt} 50 49)`}>
-          <ellipse cx="40" cy="50" rx="5.2" ry="7.4" fill={eyeColor} />
-          <ellipse cx="60" cy="48" rx="5.2" ry="7.4" fill={eyeColor} />
-        </g>
-      )}
+      <circle cx="42.2" cy="52.4" r="4.4" fill={eyeColor} />
+      <circle cx="57.8" cy="48.1" r="4.4" fill={eyeColor} />
     </svg>
   );
 }

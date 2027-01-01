@@ -39,13 +39,15 @@ export function ControllerScreen({ t, lang }) {
   const [toast, setToast] = useState('');
   const [crownModalOpen, setCrownModalOpen] = useState(false);
   const [padPressed, setPadPressed] = useState(false);
-  const [fingerPos, setFingerPos] = useState(null);
   const [ripples, setRipples] = useState([]);
 
   const socketRef = useRef(null);
   const joinedPlayerRef = useRef(null);
   joinedPlayerRef.current = joinedPlayer;
   const cursorRef = useRef({ x: 0.5, y: 0.5, vx: 0, vy: 0 });
+  const pendingEmitRef = useRef(null);
+  const emitRafRef = useRef(null);
+  const fingerDotRef = useRef(null);
   const touchRef = useRef({
     active: false,
     id: null,
@@ -77,9 +79,9 @@ export function ControllerScreen({ t, lang }) {
     } catch {}
   }, []);
 
-  // Connect Socket.IO
+  // Connect Socket.IO (WebSocket-first for ultra-low latency!)
   useEffect(() => {
-    const socket = io({ transports: ['websocket', 'polling'] });
+    const socket = io({ transports: ['websocket', 'polling'], upgrade: true });
     socketRef.current = socket;
 
     socket.on('connect', () => setConnected(true));
@@ -123,18 +125,50 @@ export function ControllerScreen({ t, lang }) {
     return () => {
       socket.disconnect();
       if (coastRafRef.current) cancelAnimationFrame(coastRafRef.current);
+      if (emitRafRef.current) cancelAnimationFrame(emitRafRef.current);
     };
   }, []);
 
-  const emitCursor = (moving, vx = 0, vy = 0) => {
+  const flushCursor = () => {
+    emitRafRef.current = null;
+    const payload = pendingEmitRef.current;
+    if (!payload || !socketRef.current || !joinedPlayerRef.current) return;
+    pendingEmitRef.current = null;
+    // Volatile emit drops stale frames immediately instead of building a lag queue!
+    socketRef.current.volatile.emit('player:cursor', payload);
+  };
+
+  const emitCursor = (moving, vx = 0, vy = 0, immediate = false) => {
     if (!socketRef.current || !joinedPlayerRef.current) return;
-    socketRef.current.emit('player:cursor', {
+    pendingEmitRef.current = {
       x: cursorRef.current.x,
       y: cursorRef.current.y,
       vx,
       vy,
       moving,
-    });
+    };
+    if (immediate) {
+      if (emitRafRef.current) cancelAnimationFrame(emitRafRef.current);
+      flushCursor();
+      return;
+    }
+    if (!emitRafRef.current) {
+      emitRafRef.current = requestAnimationFrame(flushCursor);
+    }
+  };
+
+  const moveFingerDot = (clientX, clientY) => {
+    const dot = fingerDotRef.current;
+    const pad = padRef.current;
+    if (!dot || !pad) return;
+    const rect = pad.getBoundingClientRect();
+    dot.style.opacity = '1';
+    dot.style.transform = `translate3d(${clientX - rect.left}px, ${clientY - rect.top}px, 0) translate(-50%, -50%)`;
+  };
+
+  const hideFingerDot = () => {
+    const dot = fingerDotRef.current;
+    if (dot) dot.style.opacity = '0';
   };
 
   const triggerRipple = (clientX, clientY) => {
@@ -142,7 +176,7 @@ export function ControllerScreen({ t, lang }) {
     if (!pad) return;
     const rect = pad.getBoundingClientRect();
     const id = `${Date.now()}_${Math.random()}`;
-    setRipples((prev) => [...prev.slice(-4), { id, x: clientX - rect.left, y: clientY - rect.top }]);
+    setRipples((prev) => [...prev.slice(-3), { id, x: clientX - rect.left, y: clientY - rect.top }]);
     setTimeout(() => {
       setRipples((prev) => prev.filter((r) => r.id !== id));
     }, 450);
@@ -168,7 +202,6 @@ export function ControllerScreen({ t, lang }) {
     const speed = Math.hypot(rawDx, rawDy) / dt;
     const gain = appleAccelGain(speed);
 
-    // Normalize relative to a comfortable TV-width sweep
     const normScale = 1 / Math.max(240, window.innerWidth * 0.85);
     const nx = rawDx * gain * normScale;
     const ny = rawDy * gain * normScale * 1.15;
@@ -176,7 +209,6 @@ export function ControllerScreen({ t, lang }) {
     let nextX = cursorRef.current.x + nx;
     let nextY = cursorRef.current.y + ny;
 
-    // Gentle edge bump haptic if sliding into the screen edge!
     const now = performance.now();
     if ((nextX < 0.02 || nextX > 0.98 || nextY < 0.03 || nextY > 0.97) && now - bumpCooldownRef.current > 260) {
       bumpCooldownRef.current = now;
@@ -189,10 +221,9 @@ export function ControllerScreen({ t, lang }) {
     cursorRef.current.x = nextX;
     cursorRef.current.y = nextY;
 
-    // Smooth exponential moving average velocity for silky teardrop morph & inertia!
     const tState = touchRef.current;
-    tState.emaVx = tState.emaVx * 0.55 + nx * 0.45;
-    tState.emaVy = tState.emaVy * 0.55 + ny * 0.45;
+    tState.emaVx = tState.emaVx * 0.5 + nx * 0.5;
+    tState.emaVy = tState.emaVy * 0.5 + ny * 0.5;
 
     emitCursor(true, tState.emaVx, tState.emaVy);
   };
@@ -211,8 +242,8 @@ export function ControllerScreen({ t, lang }) {
       vy *= decay;
 
       const speed = Math.hypot(vx, vy);
-      if (speed < 0.0012) {
-        emitCursor(false, 0, 0);
+      if (speed < 0.0014) {
+        emitCursor(false, 0, 0, true);
         coastRafRef.current = null;
         return;
       }
@@ -226,11 +257,10 @@ export function ControllerScreen({ t, lang }) {
     if (Math.hypot(vx, vy) > 0.006) {
       coastRafRef.current = requestAnimationFrame(step);
     } else {
-      emitCursor(false, 0, 0);
+      emitCursor(false, 0, 0, true);
     }
   };
 
-  // Pointer / Touch handlers on the huge Mac-style trackpad
   const onPadPointerDown = (e) => {
     e.preventDefault();
     audioEngine.unlock();
@@ -254,10 +284,7 @@ export function ControllerScreen({ t, lang }) {
       emaVy: 0,
     };
     setPadPressed(true);
-    const rect = padRef.current?.getBoundingClientRect();
-    if (rect) {
-      setFingerPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    }
+    moveFingerDot(e.clientX, e.clientY);
   };
 
   const onPadPointerMove = (e) => {
@@ -275,11 +302,7 @@ export function ControllerScreen({ t, lang }) {
     tState.lastTime = now;
 
     applyDelta(dx, dy, dt);
-
-    const rect = padRef.current?.getBoundingClientRect();
-    if (rect) {
-      setFingerPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    }
+    moveFingerDot(e.clientX, e.clientY);
   };
 
   const onPadPointerUp = (e) => {
@@ -290,12 +313,11 @@ export function ControllerScreen({ t, lang }) {
     const totalMoved = tState.moved;
     tState.active = false;
     setPadPressed(false);
-    setFingerPos(null);
+    hideFingerDot();
 
     if (elapsed < 220 && totalMoved < 11) {
-      // Crisp Mac Trackpad tap-to-click!
       fireClick(e.clientX, e.clientY);
-      emitCursor(false, 0, 0);
+      emitCursor(false, 0, 0, true);
     } else {
       startCoasting();
     }
@@ -494,16 +516,17 @@ export function ControllerScreen({ t, lang }) {
                 <div className="mac-trackpad-hint">{t('trackpadHint')}</div>
               </div>
 
-              {fingerPos && (
-                <div
-                  className="pad-finger-dot"
-                  style={{
-                    left: fingerPos.x,
-                    top: fingerPos.y,
-                    background: color ? color.hex : '#FFFFFF',
-                  }}
-                />
-              )}
+              <div
+                ref={fingerDotRef}
+                className="pad-finger-dot"
+                style={{
+                  top: 0,
+                  left: 0,
+                  opacity: 0,
+                  background: color ? color.hex : '#FFFFFF',
+                  willChange: 'transform, opacity',
+                }}
+              />
 
               {ripples.map((r) => (
                 <div

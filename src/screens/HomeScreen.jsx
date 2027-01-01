@@ -90,7 +90,7 @@ export function HomeScreen({
           aria-label={t('tapToEnter')}
         >
           <div className="enter-mascot-wrap">
-            <MascotFace fill="#FFFFFF" ringColor="#FFFFFF" ringWidth={2} eyeTilt={-14} />
+            <MascotFace useExactMascot ringColor="#FFFFFF" eyeColor="#FFFFFF" />
           </div>
           <div className="enter-cta">
             <span aria-hidden="true">🔊</span>

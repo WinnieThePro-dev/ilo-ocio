@@ -28,7 +28,7 @@ function HostApp() {
   const [nextScreen, setNextScreen] = useState(null);
 
   const [roomState, setRoomState] = useState(null);
-  const [cursors, setCursors] = useState({});
+  const cursorTargetsRef = useRef({});
   const [tappedMap, setTappedMap] = useState({});
   const [lastClickEvent, setLastClickEvent] = useState(null);
   const [toast, setToast] = useState('');
@@ -95,11 +95,9 @@ function HostApp() {
       setTappedMap((prev) => ({ ...prev, [playerId]: Date.now() }));
     });
 
+    // ZERO-LAG: write directly to mutable ref — zero React re-renders!
     socket.on('cursor:move', ({ playerId, x, y, vx, vy, moving }) => {
-      setCursors((prev) => ({
-        ...prev,
-        [playerId]: { x, y, vx, vy, moving },
-      }));
+      cursorTargetsRef.current[playerId] = { x, y, vx, vy, moving, updatedAt: performance.now() };
     });
 
     socket.on('cursor:click', ({ playerId, x, y }) => {
@@ -177,7 +175,7 @@ function HostApp() {
       {screen === 'lobby' && (
         <LobbyScreen
           roomState={roomState}
-          cursors={cursors}
+          cursorTargetsRef={cursorTargetsRef}
           tappedMap={tappedMap}
           lastClickEvent={lastClickEvent}
           lang={prefs.lang}

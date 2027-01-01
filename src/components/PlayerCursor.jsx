@@ -1,84 +1,58 @@
 import React from 'react';
 import { getPlayerColor } from '../data/colors.js';
+import { EXACT_VECTORS } from '../data/exactVectors.js';
 import { CrownIcon } from './MascotFace.jsx';
 
 /**
- * Exact cursor design from ilo_ocio.pdf:
- * - Stationary: circular badge (white if no color picked yet, player's color if chosen) + bold number inside
- * - Moving: morphs into a velocity-oriented teardrop pointer pointing where the player moves!
- * - First joined / current Leader wears a floating animated golden crown!
+ * Exact cursor component extracted straight from Win Kim's ilo_ocio.pdf!
+ * - Uses GPU-composited transform (forwarded via ref for ZERO-LAG 120fps movement!)
+ * - Stationary: exact chunky black ring + colored disc (`cursorStatic`) + upright HeadLineA number
+ * - Moving: exact asymmetric Illustrator teardrop WITH the 2 tiny cute eyes on the tip (`cursorMoving`)!
  */
-export function PlayerCursor({
-  player,
-  motion,
-  isCrown,
-  tappedAt,
-}) {
+export const PlayerCursor = React.forwardRef(function PlayerCursor(
+  { player, isCrown, tappedAt },
+  ref
+) {
   const color = getPlayerColor(player.colorIndex);
   const fill = color ? color.hex : '#FFFFFF';
   const textColor = color ? color.text : '#000000';
 
-  const vx = motion?.vx || 0;
-  const vy = motion?.vy || 0;
-  const speed = Math.hypot(vx, vy);
-  const isMoving = Boolean(motion?.moving) || speed > 0.012;
-  // Angle in degrees where the teardrop nose points (right = 0, up = -90)
-  const angleDeg = isMoving ? (Math.atan2(vy, vx) * 180) / Math.PI : -90;
-  const stretch = isMoving ? Math.min(1.24, 1 + speed * 0.45) : 1;
-
-  // Position in viewport % (px transform for 60fps silky smoothness!)
-  const px = (motion?.x ?? player.x ?? 0.5) * 100;
-  const py = (motion?.y ?? player.y ?? 0.5) * 100;
-
-  // Teardrop path points to the RIGHT (+x) by default so rotating by angleDeg points cleanly in travel direction!
-  const teardropPath =
-    'M 86 50 C 70 30, 58 14, 42 14 C 22 14, 8 30, 8 50 C 8 70, 22 86, 42 86 C 58 86, 70 70, 86 50 Z';
+  const st = EXACT_VECTORS.cursorStatic;
+  const mv = EXACT_VECTORS.cursorMoving;
 
   return (
     <div
+      ref={ref}
       className="player-cursor"
       style={{
-        left: `${px}%`,
-        top: `${py}%`,
-        transform: 'translate(0, 0)',
         zIndex: isCrown ? 52 : 46 + player.number,
+        transform: `translate3d(${(player.x ?? 0.5) * window.innerWidth}px, ${(player.y ?? 0.5) * window.innerHeight}px, 0)`,
       }}
     >
       <div className="player-cursor-anchor">
-        {tappedAt && <div key={tappedAt} className="cursor-tap-ripple" style={{ borderColor: fill }} />}
+        {tappedAt && (
+          <div key={tappedAt} className="cursor-tap-ripple" style={{ borderColor: fill }} />
+        )}
 
         {isCrown && <CrownIcon className="player-cursor-crown" />}
 
-        <svg
-          viewBox="0 0 100 100"
-          className="player-cursor-shape"
-          style={{
-            transform: isMoving
-              ? `rotate(${angleDeg}deg) scaleX(${stretch}) scaleY(${1 / Math.sqrt(stretch)})`
-              : 'scale(1)',
-          }}
-        >
-          {isMoving ? (
-            <path
-              d={teardropPath}
-              fill={fill}
-              stroke="#000000"
-              strokeWidth="9"
-              strokeLinejoin="round"
-            />
-          ) : (
-            <circle
-              cx="50"
-              cy="50"
-              r="38"
-              fill={fill}
-              stroke="#000000"
-              strokeWidth="9"
-            />
-          )}
+        {/* Stationary exact PDF circle */}
+        <svg viewBox={st.viewBox} className="player-cursor-shape cursor-mode-static">
+          <path d={st.paths[0].d} fill="#000000" fillRule="evenodd" />
+          <path d={st.paths[1].d} fill={fill} />
         </svg>
 
-        {/* Upright player number stays always readable! */}
+        {/* Moving exact PDF asymmetric teardrop WITH tiny cute eyes on the tip! */}
+        <svg viewBox={mv.viewBox} className="player-cursor-shape cursor-mode-moving">
+          <g className="cursor-teardrop-rotator" style={{ transformOrigin: `${mv.paths[1].cx}px ${mv.paths[1].cy}px` }}>
+            <path d={mv.paths[0].d} fill="#000000" fillRule="evenodd" />
+            <path d={mv.paths[1].d} fill={fill} />
+            <path d={mv.paths[2].d} fill="#000000" />
+            <path d={mv.paths[3].d} fill="#000000" />
+          </g>
+        </svg>
+
+        {/* Always-upright exact HeadLineA player number! */}
         <span className="player-cursor-num" style={{ color: textColor }}>
           {player.number}
         </span>
@@ -87,4 +61,4 @@ export function PlayerCursor({
       </div>
     </div>
   );
-}
+});

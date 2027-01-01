@@ -46,13 +46,13 @@ function SymbolGlyph({ item }) {
         <svg viewBox="0 0 100 100" fill="none">
           <text
             x="50"
-            y="78"
+            y="80"
             textAnchor="middle"
             fill="currentColor"
             style={{
-              fontFamily: 'Fredoka, Nunito, sans-serif',
+              fontFamily: "var(--font-num), 'HeadLineA', 'Black Han Sans', sans-serif",
               fontSize: '96px',
-              fontWeight: 700,
+              fontWeight: 400,
             }}
           >
             {item.val}
@@ -62,11 +62,9 @@ function SymbolGlyph({ item }) {
     case 'mascot':
       return (
         <svg viewBox="0 0 100 100" fill="none">
-          <circle cx="50" cy="50" r="36" stroke="currentColor" strokeWidth={STROKE} />
-          <g transform="rotate(-14 50 50)">
-            <ellipse cx="40" cy="50" rx="5.5" ry="7.8" fill="currentColor" />
-            <ellipse cx="60" cy="48" rx="5.5" ry="7.8" fill="currentColor" />
-          </g>
+          <circle cx="50" cy="50" r="36" stroke="currentColor" strokeWidth={STROKE + 3} />
+          <circle cx="42" cy="52" r="5" fill="currentColor" />
+          <circle cx="58" cy="48" r="5" fill="currentColor" />
         </svg>
       );
     case 'refresh':

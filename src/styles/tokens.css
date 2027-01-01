@@ -1,3 +1,11 @@
+/* Exact numerals 1–8 extracted directly from Win Kim's ilo_ocio.pdf (HeadLineA / JCHEadA) */
+@font-face {
+  font-family: 'HeadLineANumbers';
+  src: url('/fonts/HeadLineA-numbers.ttf') format('truetype');
+  font-display: swap;
+  unicode-range: U+0031-0038;
+}
+
 :root {
   /* Exact hero colors extracted from ilo_ocio.pdf */
   --hero-orange: #F5831F;
@@ -24,9 +32,10 @@
   --crown-dark: #B57700;
   --danger: #E63960;
 
-  /* Typography */
-  --font-display: 'Fredoka', 'Jua', system-ui, sans-serif;
-  --font-body: 'Nunito', 'Jua', system-ui, sans-serif;
+  /* Typography — uses Win Kim's EXACT HeadLineA natively on macOS + closest chunky Korean/English display fallbacks! */
+  --font-display: 'HeadLineANumbers', 'HeadLineA', 'JCHEadA', 'Do Hyeon', 'Black Han Sans', sans-serif;
+  --font-body: 'Nunito', 'Noto Sans KR', system-ui, sans-serif;
+  --font-num: 'HeadLineANumbers', 'HeadLineA', 'JCHEadA', 'Black Han Sans', sans-serif;
 
   /* Spider-Verse + Gartic Phone chunky tactile border & shadow */
   --border-thick: 4px solid #000000;

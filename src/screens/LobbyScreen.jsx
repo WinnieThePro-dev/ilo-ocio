@@ -7,7 +7,7 @@ import { audioEngine } from '../audio/audioEngine.js';
 
 export function LobbyScreen({
   roomState,
-  cursors,
+  cursorTargetsRef,
   tappedMap,
   lastClickEvent,
   lang,
@@ -19,12 +19,17 @@ export function LobbyScreen({
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [joinUrl, setJoinUrl] = useState('');
   const [copied, setCopied] = useState(false);
-  const [hoveredColorMap, setHoveredColorMap] = useState({});
+
   const swatchRefs = useRef({});
+  const swatchRectsRef = useRef({});
+  const cursorElsRef = useRef({});
+  const smoothedRef = useRef({});
   const startBtnRef = useRef(null);
+  const playersRef = useRef([]);
 
   const roomCode = roomState?.code || '----';
   const players = roomState?.players || [];
+  playersRef.current = players;
   const crownId = roomState?.crownPlayerId;
   const canStart = players.length >= 2;
 
@@ -53,10 +58,7 @@ export function LobbyScreen({
           width: 420,
           margin: 1,
           errorCorrectionLevel: 'M',
-          color: {
-            dark: '#000000',
-            light: '#FFFFFF',
-          },
+          color: { dark: '#000000', light: '#FFFFFF' },
         });
         if (active) setQrDataUrl(dataUrl);
       } catch (err) {
@@ -70,24 +72,103 @@ export function LobbyScreen({
     };
   }, [roomCode]);
 
-  // Highlight swatches when a player's trackpad cursor hovers over them!
+  // Cache swatch bounding rects on mount/resize so hit-testing & hover NEVER thrash layout!
   useEffect(() => {
-    const nextHover = {};
-    players.forEach((p) => {
-      const m = cursors[p.id];
-      const cx = (m?.x ?? p.x ?? -1) * window.innerWidth;
-      const cy = (m?.y ?? p.y ?? -1) * window.innerHeight;
+    const updateRects = () => {
+      const map = {};
+      for (const c of PLAYER_COLORS) {
+        const el = swatchRefs.current[c.index];
+        if (el) map[c.index] = el.getBoundingClientRect();
+      }
+      swatchRectsRef.current = map;
+    };
+    updateRects();
+    const timer = setTimeout(updateRects, 350);
+    window.addEventListener('resize', updateRects);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', updateRects);
+    };
+  }, [players.length]);
+
+  // ZERO-LAG 60-120fps requestAnimationFrame loop moving cursor DOM nodes directly!
+  // Zero React re-renders while players slide their phone trackpads!
+  useEffect(() => {
+    let rafId = null;
+
+    const tick = (now) => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const list = playersRef.current;
+      const targets = cursorTargetsRef.current;
+      const rects = swatchRectsRef.current;
+      const hoveredIndices = new Set();
+
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const el = cursorElsRef.current[p.id];
+        if (!el) continue;
+
+        const target = targets[p.id] || { x: p.x ?? 0.5, y: p.y ?? 0.5, vx: 0, vy: 0, moving: false, updatedAt: 0 };
+        let cur = smoothedRef.current[p.id];
+        if (!cur) {
+          cur = { x: target.x, y: target.y, angle: 0 };
+          smoothedRef.current[p.id] = cur;
+        }
+
+        // Ultra-snappy lerp (0.58) feels instant while smoothing network jitter!
+        const dx = target.x - cur.x;
+        const dy = target.y - cur.y;
+        cur.x += dx * 0.58;
+        cur.y += dy * 0.58;
+
+        const px = cur.x * vw;
+        const py = cur.y * vh;
+        el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
+
+        // Determine if actively moving (recent packet or velocity)
+        const vmag = Math.hypot(target.vx || 0, target.vy || 0);
+        const moveActive = (Boolean(target.moving) && now - (target.updatedAt || 0) < 160) || vmag > 0.008;
+
+        if (moveActive) {
+          el.classList.add('is-moving');
+          const rotEl = el.querySelector('.cursor-teardrop-rotator');
+          if (rotEl) {
+            // PDF teardrop nose points UP-LEFT (-120°); align smoothly along travel direction!
+            const travelDeg = (Math.atan2(target.vy || dy, target.vx || dx) * 180) / Math.PI;
+            const noseOffset = 120;
+            const desired = travelDeg + noseOffset;
+            rotEl.style.transform = `rotate(${desired.toFixed(1)}deg)`;
+          }
+        } else {
+          el.classList.remove('is-moving');
+        }
+
+        // Check cached swatch hover directly on DOM class (zero React re-render!)
+        for (const c of PLAYER_COLORS) {
+          const r = rects[c.index];
+          if (r && px >= r.left - 8 && px <= r.right + 8 && py >= r.top - 8 && py <= r.bottom + 8) {
+            hoveredIndices.add(c.index);
+          }
+        }
+      }
+
       for (const c of PLAYER_COLORS) {
         const el = swatchRefs.current[c.index];
         if (!el) continue;
-        const r = el.getBoundingClientRect();
-        if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8) {
-          nextHover[c.index] = true;
+        if (hoveredIndices.has(c.index) && !el.classList.contains('color-swatch-btn--chosen')) {
+          el.classList.add('color-swatch-btn--hovered');
+        } else {
+          el.classList.remove('color-swatch-btn--hovered');
         }
       }
-    });
-    setHoveredColorMap(nextHover);
-  }, [cursors, players]);
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   // Hit-test remote phone trackpad taps/clicks against the 12 color swatches & Start Game button!
   useEffect(() => {
@@ -96,7 +177,6 @@ export function LobbyScreen({
     const cx = x * window.innerWidth;
     const cy = y * window.innerHeight;
 
-    // 1. Check color swatches
     for (const c of PLAYER_COLORS) {
       const el = swatchRefs.current[c.index];
       if (!el) continue;
@@ -107,7 +187,6 @@ export function LobbyScreen({
       }
     }
 
-    // 2. Check Start Game button (only if this player holds the crown & >=2 joined!)
     if (playerId === crownId && canStart && startBtnRef.current) {
       const r = startBtnRef.current.getBoundingClientRect();
       if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
@@ -148,7 +227,7 @@ export function LobbyScreen({
             ← {t('back')}
           </button>
           <h1 className="lobby-title-badge">
-            <MascotFace fill="#F5831F" ringWidth={8} style={{ width: 42, height: 42 }} />
+            <MascotFace useExactMascot ringColor="#000000" eyeColor="#000000" style={{ width: 42, height: 42 }} />
             {t('lobbyTitle')}
           </h1>
         </div>
@@ -169,7 +248,7 @@ export function LobbyScreen({
             {qrDataUrl ? (
               <img src={qrDataUrl} alt={`QR code to join room ${roomCode}`} />
             ) : (
-              <MascotFace fill="#7AC79B" ringWidth={8} style={{ width: 88, height: 88 }} />
+              <MascotFace useExactMascot ringColor="#000000" eyeColor="#000000" style={{ width: 88, height: 88 }} />
             )}
           </div>
 
@@ -199,7 +278,6 @@ export function LobbyScreen({
             {PLAYER_COLORS.map((color) => {
               const owner = players.find((p) => p.colorIndex === color.index);
               const isChosen = Boolean(owner);
-              const isHovered = Boolean(hoveredColorMap[color.index]);
 
               return (
                 <button
@@ -208,11 +286,8 @@ export function LobbyScreen({
                   type="button"
                   id={`color-swatch-${color.index}`}
                   aria-label={`${lang === 'ko' ? color.ko : color.en}${isChosen ? ` (${t('taken')})` : ''}`}
-                  className={`color-swatch-btn ${isChosen ? 'color-swatch-btn--chosen' : ''} ${
-                    isHovered && !isChosen ? 'color-swatch-btn--hovered' : ''
-                  }`}
+                  className={`color-swatch-btn ${isChosen ? 'color-swatch-btn--chosen' : ''}`}
                   onClick={() => {
-                    // Also allow clicking directly on host screen to assign first uncolored player for quick demos
                     const uncolored = players.find((p) => p.colorIndex === null);
                     if (owner) {
                       audioEngine.playSfx('colorTaken');
@@ -229,7 +304,6 @@ export function LobbyScreen({
                       ringColor="transparent"
                       eyeColor={color.eye || '#000000'}
                       ringWidth={0}
-                      eyeTilt={color.eyeTilt}
                       style={{ width: '100%', height: '100%' }}
                     />
                   </div>
@@ -294,13 +368,16 @@ export function LobbyScreen({
         </div>
       </footer>
 
-      {/* Live Trackpad Cursors for all joined players! */}
+      {/* Live zero-lag GPU-composited Player Cursors! */}
       <div className="cursors-layer" aria-hidden="true">
         {players.map((p) => (
           <PlayerCursor
             key={p.id}
+            ref={(el) => {
+              if (el) cursorElsRef.current[p.id] = el;
+              else delete cursorElsRef.current[p.id];
+            }}
             player={p}
-            motion={cursors[p.id]}
             isCrown={p.id === crownId}
             tappedAt={tappedMap[p.id]}
           />
