@@ -9,6 +9,8 @@ import {
 import { getPlayerColor } from '../../data/colors.js';
 import { CrownIcon, MascotFace } from '../../components/MascotFace.jsx';
 import { audioEngine } from '../../audio/audioEngine.js';
+import { useEscalatingBeep } from '../../hooks/useEscalatingBeep.js';
+import { buildSpotlightTimeline, getSpotlightStage } from '../shared/revealSpotlight.js';
 
 const GUIDE_SLIDES = [
   { img: '/images/guide-shape-1.png', num: 1, titleKey: 'shapeGuide1Title', bodyKey: 'shapeGuide1Body' },
@@ -83,7 +85,7 @@ function ComparisonSquare({ item, targetShape, total, shown, isWinner, t }) {
 
           <div
             className={`sg-square-frame ${isWinner ? 'sg-square-frame--winner' : ''}`}
-            style={{ flex: 1, minHeight: 84, height: 'auto' }}
+            style={{ height: 'calc(100% - 34px)', maxHeight: '100%', maxWidth: '100%', width: 'auto' }}
           >
             <svg viewBox={zoom.viewBox} className="sg-grid-svg" preserveAspectRatio="xMidYMid slice">
               <GridLines idPrefix={`rev-${item.playerId}`} />
@@ -165,6 +167,7 @@ export function ShapeGameHost({
   t,
   lang,
   onInstructionNav,
+  onSkipSpotlight,
   onNextRound,
   onPlayAgain,
   onBackToHub,
@@ -189,8 +192,7 @@ export function ShapeGameHost({
   const lastPageRef = useRef(-1);
   const lastTickKeyRef = useRef('');
   const lastSubCountRef = useRef(0);
-  const revealPlayedKeyRef = useRef('');
-  const drumrollPlayedKeyRef = useRef('');
+  const lastSpotlightStageRef = useRef('');
   const finalPlayedRef = useRef(false);
 
   useEffect(() => {
@@ -200,16 +202,26 @@ export function ShapeGameHost({
     return () => clearInterval(id);
   }, [clockOffsetMs]);
 
+  const spotlightTimeline = useMemo(() => {
+    if (phase !== 'reveal') return null;
+    const startMs = game?.revealStartedAt || game?.phaseStartedAt || nowMs;
+    return buildSpotlightTimeline(roundResults, startMs);
+  }, [phase, round, game?.revealStartedAt, game?.phaseStartedAt, roundResults]);
+
+  const spotlightStage = useMemo(() => {
+    if (!spotlightTimeline) return null;
+    return getSpotlightStage(spotlightTimeline, nowMs, Boolean(game?.revealSkipped));
+  }, [spotlightTimeline, nowMs, game?.revealSkipped]);
+
+  const isOverview = phase === 'reveal' && spotlightStage?.type === 'overview';
+
   useEffect(() => {
-    if (phase === 'reveal') {
-      const drumrolling = game?.revealAt && Date.now() + clockOffsetMs < game.revealAt;
-      audioEngine.duckBgm(drumrolling ? 0.1 : 0.45, 0.25);
-    } else if (phase === 'final') {
+    if (phase === 'final') {
       audioEngine.duckBgm(0.55, 0.4);
-    } else {
+    } else if (phase !== 'reveal') {
       audioEngine.duckBgm(0.3, 0.3);
     }
-  }, [phase, game?.revealAt, clockOffsetMs]);
+  }, [phase]);
 
   useEffect(() => {
     return () => audioEngine.duckBgm(1.0, 0.35);
@@ -228,10 +240,7 @@ export function ShapeGameHost({
       if (prev.endsWith('_show')) audioEngine.playSfx('colorHide');
     } else if (phase === 'reveal') {
       setRevealedCount(0);
-      if (game?.revealAt && Date.now() + clockOffsetMs < game.revealAt && drumrollPlayedKeyRef.current !== phaseKey) {
-        drumrollPlayedKeyRef.current = phaseKey;
-        audioEngine.playSfx('drumroll', Math.max(0.8, (game.revealAt - (Date.now() + clockOffsetMs)) / 1000 - 0.08));
-      }
+      lastSpotlightStageRef.current = '';
     } else if (phase === 'final' && !finalPlayedRef.current) {
       finalPlayedRef.current = true;
       audioEngine.playSfx('finalFanfare');
@@ -239,7 +248,7 @@ export function ShapeGameHost({
     if (phase !== 'final') {
       finalPlayedRef.current = false;
     }
-  }, [phase, round, game?.revealAt, clockOffsetMs]);
+  }, [phase, round]);
 
   useEffect(() => {
     if (phase === 'instructions') {
@@ -259,6 +268,13 @@ export function ShapeGameHost({
     lastSubCountRef.current = submittedIds.length;
   }, [phase, submittedIds.length]);
 
+  useEscalatingBeep({
+    active: phase === 'pick' && Boolean(game?.phaseEndsAt),
+    endsAtMs: game?.phaseEndsAt,
+    clockOffsetMs,
+    windowMs: 10000,
+  });
+
   const secLeft = game?.phaseEndsAt ? Math.max(0, Math.ceil((game.phaseEndsAt - nowMs) / 1000)) : 0;
   useEffect(() => {
     if (secLeft <= 0) return;
@@ -270,34 +286,34 @@ export function ShapeGameHost({
       audioEngine.playSfx('countdownTick', secLeft);
     } else if (phase === 'show' && secLeft <= 7) {
       audioEngine.playSfx('showTick', secLeft);
-    } else if (phase === 'pick' && secLeft <= 5) {
-      audioEngine.playSfx('timerUrgent', secLeft);
     }
   }, [phase, round, secLeft]);
 
-  const isDrumrolling = phase === 'reveal' && game?.revealAt && nowMs < game.revealAt;
+  // Trigger dramatic SFX on each spotlight transition (#3 -> #2 -> miniDrumroll -> #1 -> overview)
   useEffect(() => {
-    if (phase !== 'reveal' || isDrumrolling) return;
-    const key = `${round}_shape_revealed`;
-    if (revealPlayedKeyRef.current === key) return;
-    revealPlayedKeyRef.current = key;
+    if (phase !== 'reveal' || !spotlightStage) return;
+    const stageKey = `${round}_${spotlightStage.type}_${spotlightStage.rank || 0}`;
+    if (lastSpotlightStageRef.current === stageKey) return;
+    lastSpotlightStageRef.current = stageKey;
 
-    audioEngine.duckBgm(0.42, 0.3);
-    audioEngine.playSfx('revealTada');
-
-    const total = roundResults.length;
-    const timers = [];
-    for (let i = 0; i < total; i++) {
-      timers.push(
-        setTimeout(() => {
-          setRevealedCount(i + 1);
-          if (i === total - 1) audioEngine.playSfx('roundWin');
-          else audioEngine.playSfx('podiumPop', i, total);
-        }, 300 + i * 280)
-      );
+    if (spotlightStage.type === 'spotlight' && spotlightStage.rank === 3) {
+      audioEngine.duckBgm(0.22, 0.25);
+      audioEngine.playSfx('spotlightPop', 3);
+    } else if (spotlightStage.type === 'spotlight' && spotlightStage.rank === 2) {
+      audioEngine.duckBgm(0.22, 0.25);
+      audioEngine.playSfx('spotlightPop', 2);
+    } else if (spotlightStage.type === 'miniDrumroll') {
+      audioEngine.duckBgm(0.08, 0.2);
+      audioEngine.playSfx('miniDrumroll', 1.72);
+    } else if (spotlightStage.type === 'spotlight' && spotlightStage.rank === 1) {
+      audioEngine.duckBgm(0.35, 0.25);
+      audioEngine.playSfx('spotlightFirstWin');
+    } else if (spotlightStage.type === 'overview') {
+      audioEngine.duckBgm(0.42, 0.3);
+      audioEngine.playSfx('overviewWhoosh');
+      setRevealedCount(roundResults.length);
     }
-    return () => timers.forEach(clearTimeout);
-  }, [phase, isDrumrolling, round, roundResults.length]);
+  }, [phase, round, spotlightStage, roundResults.length]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -313,7 +329,13 @@ export function ShapeGameHost({
           e.preventDefault();
           onInstructionNav('skip');
         }
-      } else if (phase === 'reveal' && !isDrumrolling) {
+      } else if (phase === 'reveal' && !isOverview) {
+        if (k === 's' || k === 'S' || k === 'Escape') {
+          e.preventDefault();
+          audioEngine.playSfx('click');
+          onSkipSpotlight?.();
+        }
+      } else if (phase === 'reveal' && isOverview) {
         if (k === 'Enter' || k === ' ' || k === 'ArrowRight') {
           e.preventDefault();
           audioEngine.playSfx('click');
@@ -343,7 +365,7 @@ export function ShapeGameHost({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, isDrumrolling, finalFocusIdx, onInstructionNav, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
+  }, [phase, isOverview, finalFocusIdx, onInstructionNav, onSkipSpotlight, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
 
   const podiumOrder = useMemo(
     () => roundResults.slice().sort((a, b) => b.rank - a.rank),
@@ -594,38 +616,140 @@ export function ShapeGameHost({
     );
   }
 
-  // --- Phase 5: REVEAL (Drumroll -> Zoomed-In Comparison Squares!) ---
+  // --- Phase 5: REVEAL (Spotlight #3 -> #2 -> Mini-Drumroll -> #1 -> Overview!) ---
   if (phase === 'reveal') {
     const targetShape = game?.targetShape;
     const total = podiumOrder.length;
-    const allShown = !isDrumrolling && revealedCount >= total;
+    const activeStage = spotlightStage || { type: 'overview' };
+    const showingOverview = activeStage.type === 'overview';
+    const showingMiniDrum = activeStage.type === 'miniDrumroll';
+    const spotItem = activeStage.type === 'spotlight' ? activeStage.item : null;
 
-    return (
-      <div id="shape-reveal-screen" className="cg-host cg-reveal-screen">
-        <header className="cg-reveal-header" style={{ flexDirection: 'column', gap: 4 }}>
-          <span className="cg-reveal-round-tag">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <h1 id="shape-reveal-headline" className="cg-reveal-title">{t('rightSpotWas')}</h1>
-          {!isDrumrolling && (
+    if (spotItem) {
+      const pc = getPlayerColor(spotItem.colorIndex);
+      const playerHex = pc ? pc.hex : '#F5831F';
+      const ink = pc ? pc.text : '#000000';
+      const zoom = computeZoomViewBox(targetShape, spotItem.guess);
+      const tier = activeStage.rank === 1 ? 'gold' : activeStage.rank === 2 ? 'silver' : 'bronze';
+      const tierLabel =
+        activeStage.rank === 1
+          ? t('spotlightRank1')
+          : activeStage.rank === 2
+          ? t('spotlightRank2')
+          : t('spotlightRank3');
+
+      return (
+        <div id="shape-reveal-screen" className="cg-host cg-reveal-screen">
+          <header className="cg-reveal-header" style={{ flexDirection: 'column', gap: 4 }}>
+            <span className="cg-reveal-round-tag">{t('roundLabel', { n: round, total: totalRounds })}</span>
+            <h1 id="shape-reveal-headline" className="cg-reveal-title">{t('rightSpotWas')}</h1>
+          </header>
+
+          <section id="shape-spotlight-stage" className="spot-stage" data-rank={activeStage.rank}>
+            <div key={`${round}-spot-${activeStage.rank}`} className="spot-card">
+              <div className="spot-rank-row">
+                {activeStage.rank === 1 && <CrownIcon style={{ width: 38, height: 28 }} />}
+                <span className={`spot-rank-pill spot-rank-pill--${tier}`}>{tierLabel}</span>
+              </div>
+
+              <div className={`spot-frame spot-frame--${tier}`}>
+                <svg viewBox={zoom.viewBox} className="sg-grid-svg" preserveAspectRatio="xMidYMid slice">
+                  <GridLines idPrefix={`spot-sg-${activeStage.rank}`} />
+                  <ShapeSvgElement
+                    shape={targetShape}
+                    fill={targetShape?.color || '#1E293B'}
+                    fillOpacity={1}
+                    stroke="#000000"
+                    strokeWidth={4}
+                  />
+                  <ShapeSvgElement
+                    shape={spotItem.guess}
+                    fill={playerHex}
+                    fillOpacity={0.56}
+                    stroke={playerHex}
+                    strokeWidth={4.5}
+                  />
+                </svg>
+
+                {zoom.offscreenAngle !== null && (
+                  <div className="sg-square-offscreen" style={{ border: `2px solid ${playerHex}` }}>
+                    <span style={{ display: 'inline-block', transform: `rotate(${zoom.offscreenAngle.toFixed(0)}deg)` }}>
+                      →
+                    </span>
+                    <span>OFF</span>
+                  </div>
+                )}
+
+                <div className="spot-pct-badge" style={{ borderColor: playerHex }}>
+                  <span className="spot-pct">{spotItem.accuracyPct.toFixed(1)}%</span>
+                  <span className="spot-pts">
+                    +{spotItem.roundPoints} {t('ptsUnit')}
+                    {spotItem.autoSubmitted ? ` • ${t('autoSubmittedTag')}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className={`spot-name-bar ${activeStage.rank === 1 ? 'spot-name-bar--gold' : ''}`}
+                style={{ backgroundColor: playerHex, color: ink }}
+              >
+                <span
+                  className="player-chip-num"
+                  style={{
+                    width: 36,
+                    height: 36,
+                    fontSize: '1.15rem',
+                    background: 'rgba(255,255,255,0.92)',
+                    color: '#000000',
+                    borderColor: '#000000',
+                    flexShrink: 0,
+                  }}
+                >
+                  {spotItem.number}
+                </span>
+                <span className="spot-name-text">{spotItem.nickname}</span>
+              </div>
+            </div>
+          </section>
+
+          <footer className="cg-reveal-footer">
             <div className="sg-legend-row">
               <span className="sg-legend-item">
-                <span
-                  className="sg-legend-swatch"
-                  style={{ background: targetShape?.color || '#1E293B' }}
-                />
+                <span className="sg-legend-swatch" style={{ background: targetShape?.color || '#1E293B' }} />
                 {t('originalOpaqueLegend')}
               </span>
               <span className="sg-legend-item">
-                <span className="sg-legend-swatch sg-legend-swatch--translucent" />
+                <span className="sg-legend-swatch sg-legend-swatch--translucent" style={{ background: playerHex }} />
                 {t('yourMatchLegend')}
               </span>
             </div>
-          )}
-        </header>
+            <button
+              type="button"
+              id="shape-spotlight-skip"
+              className="spot-skip-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onSkipSpotlight?.();
+              }}
+            >
+              {t('skipRevealBtn')} ›
+            </button>
+          </footer>
+        </div>
+      );
+    }
 
-        {isDrumrolling ? (
-          <div id="shape-drumroll-box" className="sg-drumroll-box">
+    if (showingMiniDrum) {
+      return (
+        <div id="shape-reveal-screen" className="cg-host cg-reveal-screen">
+          <header className="cg-reveal-header" style={{ flexDirection: 'column', gap: 4 }}>
+            <span className="cg-reveal-round-tag">{t('roundLabel', { n: round, total: totalRounds })}</span>
+            <h1 id="shape-reveal-headline" className="cg-reveal-title">{t('spotlightMiniDrum')}</h1>
+          </header>
+
+          <div id="shape-mini-drumroll" className="spot-mini-drumroll">
             <svg viewBox="0 0 800 500" className="sg-grid-svg" style={{ position: 'absolute', inset: 0 }}>
-              <GridLines idPrefix="drum-grid" />
+              <GridLines idPrefix="minidrum-sg" />
               <g transform="translate(400, 250)">
                 <g className="sg-drumroll-shape">
                   <path
@@ -640,44 +764,78 @@ export function ShapeGameHost({
                 </g>
               </g>
             </svg>
+            <div className="spot-drum-crown">
+              <CrownIcon style={{ width: 64, height: 48 }} />
+            </div>
             <span className="cg-drumroll-pill">{t('drumrollBanner')}</span>
           </div>
-        ) : (
-          <section id="shape-reveal-squares" className="sg-reveal-squares">
-            {podiumOrder.map((item, idx) => (
-              <ComparisonSquare
-                key={item.playerId}
-                item={item}
-                targetShape={targetShape}
-                total={total}
-                shown={idx < revealedCount}
-                isWinner={item.rank === 1}
-                t={t}
-              />
-            ))}
-          </section>
-        )}
+
+          <footer className="cg-reveal-footer">
+            <span />
+            <button
+              type="button"
+              id="shape-spotlight-skip"
+              className="spot-skip-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onSkipSpotlight?.();
+              }}
+            >
+              {t('skipRevealBtn')} ›
+            </button>
+          </footer>
+        </div>
+      );
+    }
+
+    return (
+      <div id="shape-reveal-screen" className="cg-host cg-reveal-screen">
+        <header className="cg-reveal-header" style={{ flexDirection: 'column', gap: 4 }}>
+          <span className="cg-reveal-round-tag">{t('roundLabel', { n: round, total: totalRounds })}</span>
+          <h1 id="shape-reveal-headline" className="cg-reveal-title">{t('rightSpotWas')}</h1>
+          <div className="sg-legend-row">
+            <span className="sg-legend-item">
+              <span className="sg-legend-swatch" style={{ background: targetShape?.color || '#1E293B' }} />
+              {t('originalOpaqueLegend')}
+            </span>
+            <span className="sg-legend-item">
+              <span className="sg-legend-swatch sg-legend-swatch--translucent" />
+              {t('yourMatchLegend')}
+            </span>
+          </div>
+        </header>
+
+        <section id="shape-reveal-squares" className="sg-reveal-squares">
+          {podiumOrder.map((item) => (
+            <ComparisonSquare
+              key={item.playerId}
+              item={item}
+              targetShape={targetShape}
+              total={total}
+              shown={showingOverview || revealedCount >= total}
+              isWinner={item.rank === 1}
+              t={t}
+            />
+          ))}
+        </section>
 
         <footer className="cg-reveal-footer">
           <span className="cg-reveal-waiting">
-            {isDrumrolling ? '' : t('waitingLeaderNext', { name: crownPlayer?.nickname || 'Leader' })}
+            {t('waitingLeaderNext', { name: crownPlayer?.nickname || 'Leader' })}
           </span>
-          {!isDrumrolling && (
-            <button
-              type="button"
-              id="shape-next-round-btn"
-              className="pill-btn cg-next-btn"
-              style={{ opacity: allShown ? 1 : 0.72 }}
-              onClick={() => {
-                audioEngine.playSfx('click');
-                onNextRound();
-              }}
-            >
-              {round < totalRounds
-                ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
-                : `${t('seeFinalBtn')} →`}
-            </button>
-          )}
+          <button
+            type="button"
+            id="shape-next-round-btn"
+            className="pill-btn cg-next-btn"
+            onClick={() => {
+              audioEngine.playSfx('click');
+              onNextRound();
+            }}
+          >
+            {round < totalRounds
+              ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
+              : `${t('seeFinalBtn')} →`}
+          </button>
         </footer>
       </div>
     );

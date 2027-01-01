@@ -8,6 +8,8 @@ import { audioEngine } from '../audio/audioEngine.js';
 import { PlayerP2PClient } from '../net/p2pCursor.js';
 import { ColorGameController } from '../games/color/ColorGameController.jsx';
 import { ShapeGameController } from '../games/shape/ShapeGameController.jsx';
+import { AngleGameController } from '../games/angle/AngleGameController.jsx';
+import { BeatGameController } from '../games/beat/BeatGameController.jsx';
 
 const SESSION_KEY = 'ilo_ocio_sessions_v1';
 const TAB_SESSION_KEY = 'ilo_ocio_tab_session_v1';
@@ -805,6 +807,26 @@ export function ControllerScreen({ t, lang }) {
                 initialDraft={myColorDraft}
                 clockOffsetMs={clockOffsetRef.current}
                 t={t}
+              />
+            ) : activeScreen === 'game:angle' ? (
+              <AngleGameController
+                socket={socketRef.current}
+                roomState={roomState}
+                joinedPlayer={joinedPlayer}
+                isCrown={isCrown}
+                initialDraft={myColorDraft}
+                clockOffsetMs={clockOffsetRef.current}
+                t={t}
+              />
+            ) : activeScreen === 'game:beat' ? (
+              <BeatGameController
+                socket={socketRef.current}
+                roomState={roomState}
+                joinedPlayer={joinedPlayer}
+                isCrown={isCrown}
+                clockOffsetMs={clockOffsetRef.current}
+                t={t}
+                lang={lang}
               />
             ) : (
               <>

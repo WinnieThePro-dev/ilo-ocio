@@ -468,4 +468,166 @@ export const SFX = {
     });
     playNoise(ctx, dest, { start: 0.38, duration: 0.48, gain: 0.075, freq: 4800, type: 'highpass' });
   },
+
+  // --- Escalating Time-Limit Beeps (faster + higher as deadline nears!) ---
+  urgentBeep(ctx, dest, progress = 0) {
+    const p = Math.max(0, Math.min(1, progress));
+    const freq = 560 * Math.pow(2.35, p); // 560Hz -> 1316Hz
+    const dur = 0.095 - 0.045 * p; // 95ms -> 50ms
+    const gain = 0.11 + 0.1 * p;
+    playTone(ctx, dest, { type: 'triangle', freq, endFreq: freq * 1.03, duration: dur, gain, attack: 0.003 });
+    playTone(ctx, dest, { type: 'sine', freq: freq * 0.5, endFreq: freq * 0.52, duration: dur * 1.05, gain: gain * 0.55, attack: 0.003 });
+    if (p > 0.55) {
+      playNoise(ctx, dest, { duration: 0.018, gain: 0.04 + 0.04 * (p - 0.55), freq: 2900 + p * 1200, type: 'bandpass', q: 2.0 });
+    }
+  },
+
+  // --- Spotlight Reveal SFX (#3 -> #2 -> Mini-Drumroll -> #1 -> Overview) ---
+  spotlightPop(ctx, dest, rank = 3) {
+    if (rank === 3) {
+      playTone(ctx, dest, { type: 'sine', freq: 130.81, endFreq: 73.42, duration: 0.32, gain: 0.28, attack: 0.004 });
+      [392.0, 587.33, 783.99].forEach((f, i) => {
+        playTone(ctx, dest, { type: 'triangle', freq: f, start: i * 0.035, duration: 0.42, gain: 0.13, attack: 0.005 });
+      });
+    } else {
+      playTone(ctx, dest, { type: 'sine', freq: 146.83, endFreq: 82.41, duration: 0.36, gain: 0.3, attack: 0.004 });
+      [440.0, 554.37, 659.25, 880.0].forEach((f, i) => {
+        playTone(ctx, dest, { type: 'triangle', freq: f, start: i * 0.035, duration: 0.48, gain: 0.14, attack: 0.005 });
+      });
+      playNoise(ctx, dest, { start: 0.06, duration: 0.24, gain: 0.05, freq: 4400, type: 'highpass' });
+    }
+  },
+
+  miniDrumroll(ctx, dest, durationSec = 1.72) {
+    const sampleRate = ctx.sampleRate;
+    const noiseLen = Math.floor(sampleRate * 0.06);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const baseTime = now(ctx);
+    let elapsed = 0;
+    let step = 0;
+    while (elapsed < durationSec) {
+      const progress = Math.min(1, elapsed / durationSec);
+      const spacing = 0.068 - 0.032 * progress; // 68ms -> 36ms
+      const hitGain = 0.05 + 0.25 * Math.pow(progress, 1.75);
+      const hitTime = baseTime + elapsed;
+      const isRightStick = step % 2 === 0;
+
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((isRightStick ? 2550 : 2350) + progress * 550, hitTime);
+      bp.Q.setValueAtTime(1.45, hitTime);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, hitTime);
+      ng.gain.linearRampToValueAtTime(hitGain, hitTime + 0.0025);
+      ng.gain.exponentialRampToValueAtTime(0.0001, hitTime + 0.044);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(dest);
+      src.start(hitTime);
+      src.stop(hitTime + 0.05);
+
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime((isRightStick ? 204 : 188) + progress * 32, hitTime);
+      osc.frequency.exponentialRampToValueAtTime(108, hitTime + 0.034);
+      og.gain.setValueAtTime(0.0001, hitTime);
+      og.gain.linearRampToValueAtTime(hitGain * 0.5, hitTime + 0.0025);
+      og.gain.exponentialRampToValueAtTime(0.0001, hitTime + 0.038);
+      osc.connect(og);
+      og.connect(dest);
+      osc.start(hitTime);
+      osc.stop(hitTime + 0.044);
+
+      elapsed += spacing;
+      step += 1;
+    }
+  },
+
+  spotlightFirstWin(ctx, dest) {
+    // Timpani drop
+    playTone(ctx, dest, { type: 'sine', freq: 164.81, endFreq: 65.41, duration: 0.6, gain: 0.38, attack: 0.004 });
+    // Rich brassy major-9 swell
+    const chord = [261.63, 329.63, 392.0, 493.88, 587.33];
+    const baseTime = now(ctx);
+    chord.forEach((f, i) => {
+      const t = baseTime + i * 0.015;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(f, t);
+      osc2.frequency.setValueAtTime(f * 2, t);
+      osc1.detune.setValueAtTime((i % 2 === 0 ? -1 : 1) * 5, t);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(920, t);
+      lp.frequency.exponentialRampToValueAtTime(4200, t + 0.1);
+      lp.frequency.exponentialRampToValueAtTime(1700, t + 1.0);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.038);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+      osc1.connect(lp);
+      osc2.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc1.start(t);
+      osc2.start(t);
+      osc1.stop(t + 1.2);
+      osc2.stop(t + 1.2);
+    });
+    // Ascending victory arpeggio
+    [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+      playTone(ctx, dest, { type: 'triangle', freq: f, start: 0.08 + i * 0.055, duration: 0.42, gain: 0.125, attack: 0.004 });
+      playTone(ctx, dest, { type: 'sine', freq: f * 2, start: 0.09 + i * 0.055, duration: 0.28, gain: 0.05 });
+    });
+    // Cymbal shimmer crash
+    playNoise(ctx, dest, { duration: 0.48, gain: 0.09, freq: 4400, type: 'highpass', q: 0.7 });
+    playNoise(ctx, dest, { duration: 0.72, gain: 0.05, freq: 7200, type: 'highpass', q: 0.6 });
+  },
+
+  overviewWhoosh(ctx, dest) {
+    playNoise(ctx, dest, { duration: 0.22, gain: 0.075, freq: 1500, type: 'bandpass', q: 0.9 });
+    playTone(ctx, dest, { type: 'sine', freq: 587.33, endFreq: 880.0, duration: 0.16, gain: 0.14, attack: 0.005 });
+    playTone(ctx, dest, { type: 'triangle', freq: 880.0, start: 0.08, duration: 0.22, gain: 0.11, attack: 0.005 });
+  },
+
+  beatReadyCue(ctx, dest) {
+    const baseTime = now(ctx);
+    [293.66, 440.0].forEach((f, i) => {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(f, baseTime);
+      osc2.frequency.setValueAtTime(f * 1.004, baseTime);
+      osc1.detune.setValueAtTime(i === 0 ? -4 : 4, baseTime);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(480, baseTime);
+      lp.frequency.exponentialRampToValueAtTime(2100, baseTime + 0.35);
+      lp.frequency.exponentialRampToValueAtTime(900, baseTime + 0.78);
+      g.gain.setValueAtTime(0.0001, baseTime);
+      g.gain.linearRampToValueAtTime(0.11, baseTime + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, baseTime + 0.85);
+      osc1.connect(lp);
+      osc2.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc1.start(baseTime);
+      osc2.start(baseTime);
+      osc1.stop(baseTime + 0.9);
+      osc2.stop(baseTime + 0.9);
+    });
+  },
 };
+

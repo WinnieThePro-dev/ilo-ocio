@@ -11,9 +11,11 @@ export const GAME_CATEGORIES = [
   {
     id: 'rhythm',
     accent: '#EF477A',
-    playable: false,
+    playable: true,
     en: 'Rhythm',
     ko: '리듬',
+    descEn: 'Feel the groove and lock in the beat!',
+    descKo: '리듬을 느끼고 박자를 완벽하게 맞춰보세요!',
   },
   {
     id: '4d',
@@ -73,20 +75,23 @@ export const PRECISION_GAMES = [
     koDesc: '모눈 위의 도형 3개를 외우고 사라진 도형을 똑같이 맞춰보세요!',
   },
   {
-    id: 'sound',
+    id: 'angle',
     category: 'precision',
-    playable: false,
-    accent: '#7AC79B',
-    enName: 'Pitch Please!',
-    koName: '절대음감 호소인',
-    enSense: 'Sound Sensitivity',
-    koSense: '소리 감각',
+    playable: true,
+    rounds: 3,
+    accent: '#EF477A',
+    enName: 'Acute Crisis!',
+    koName: '각이 안 나오네?!',
+    enSense: 'Angle Sensitivity',
+    koSense: '각도 감각',
+    enDesc: 'Study an angle for 5s, then match it by eye in 20s!',
+    koDesc: '5초 동안 각도를 외우고 20초 안에 감으로 똑같이 맞춰보세요!',
   },
   {
     id: 'time',
     category: 'precision',
     playable: false,
-    accent: '#EF477A',
+    accent: '#7AC79B',
     enName: "Time's Up... Maybe",
     koName: '대충 5초 됐겠지',
     enSense: 'Time Sensitivity',
@@ -94,4 +99,57 @@ export const PRECISION_GAMES = [
   },
 ];
 
-export const PLAYABLE_GAMES = PRECISION_GAMES.filter((g) => g.playable);
+export const RHYTHM_GAMES = [
+  {
+    id: 'beat',
+    category: 'rhythm',
+    playable: true,
+    rounds: 3,
+    accent: '#EF477A',
+    enName: 'Drop the Brass!',
+    koName: '박자 실화냐?!',
+    enSense: 'Beat Matching',
+    koSense: '박자 맞추기',
+    enDesc: 'Hear 7s of groove & trumpet, then tap it back silently on beat!',
+    koDesc: '7초 트럼펫 리듬을 듣고 베이스 비트에 맞춰 무음으로 탭해보세요!',
+  },
+  {
+    id: 'echo',
+    category: 'rhythm',
+    playable: false,
+    accent: '#4F66B0',
+    enName: 'Pitch Please!',
+    koName: '절대음감 호소인',
+    enSense: 'Sound Sensitivity',
+    koSense: '소리 감각',
+  },
+  {
+    id: 'tempo',
+    category: 'rhythm',
+    playable: false,
+    accent: '#F5831F',
+    enName: 'Hold the Beat',
+    koName: '박자 도둑',
+    enSense: 'Tempo Memory',
+    koSense: '템포 기억',
+  },
+  {
+    id: 'clap',
+    category: 'rhythm',
+    playable: false,
+    accent: '#7AC79B',
+    enName: 'Off-Beat Hero',
+    koName: '박치 탈출기',
+    enSense: 'Syncopation',
+    koSense: '엇박 감각',
+  },
+];
+
+export const GAMES_BY_CATEGORY = {
+  precision: PRECISION_GAMES,
+  rhythm: RHYTHM_GAMES,
+};
+
+export const ALL_GAMES = [...PRECISION_GAMES, ...RHYTHM_GAMES];
+export const PLAYABLE_GAMES = ALL_GAMES.filter((g) => g.playable);
+

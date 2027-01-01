@@ -30,7 +30,8 @@
   padding: 0 18px;
   border-radius: var(--r-pill);
   border: var(--border-med);
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
+  color: #0F172A;
   box-shadow: 0 4px 0 #000000;
   font-family: var(--font-display);
   font-weight: 700;

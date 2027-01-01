@@ -3,6 +3,7 @@ import { getContrastInk } from './colorMath.js';
 import { getPlayerColor } from '../../data/colors.js';
 import { CrownIcon, MascotFace } from '../../components/MascotFace.jsx';
 import { audioEngine } from '../../audio/audioEngine.js';
+import { useEscalatingBeep } from '../../hooks/useEscalatingBeep.js';
 
 const GUIDE_SLIDES = [
   { img: '/images/guide-color-1.png', num: 1, titleKey: 'colorGuide1Title', bodyKey: 'colorGuide1Body' },
@@ -118,6 +119,13 @@ export function ColorGameHost({
     lastSubCountRef.current = submittedIds.length;
   }, [phase, submittedIds.length]);
 
+  useEscalatingBeep({
+    active: phase === 'pick' && Boolean(game?.phaseEndsAt),
+    endsAtMs: game?.phaseEndsAt,
+    clockOffsetMs,
+    windowMs: 10000,
+  });
+
   // Countdown tick SFX
   const secLeft = game?.phaseEndsAt ? Math.max(0, Math.ceil((game.phaseEndsAt - nowMs) / 1000)) : 0;
   useEffect(() => {
@@ -130,8 +138,6 @@ export function ColorGameHost({
       audioEngine.playSfx('countdownTick', secLeft);
     } else if (phase === 'show' && secLeft <= 6) {
       audioEngine.playSfx('showTick', secLeft);
-    } else if (phase === 'pick' && secLeft <= 5) {
-      audioEngine.playSfx('timerUrgent', secLeft);
     }
   }, [phase, round, secLeft]);
 

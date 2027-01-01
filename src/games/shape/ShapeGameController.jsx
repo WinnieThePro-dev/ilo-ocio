@@ -84,14 +84,27 @@ export function ShapeGameController({
   }, [phase, round, roomState?.code, joinedPlayer?.id, initialDraft]);
 
   useEffect(() => {
-    if (phase !== 'reveal' || !game?.revealAt) {
+    if (phase !== 'reveal') {
       setNextEnabled(false);
       return;
     }
-    const ms = Math.max(0, game.revealAt + 1200 - (Date.now() + clockOffsetMs));
+    if (game?.revealSkipped) {
+      setNextEnabled(true);
+      return;
+    }
+    const targetMs = game?.revealOverviewAt || game?.revealAt || 0;
+    if (!targetMs) {
+      setNextEnabled(true);
+      return;
+    }
+    const ms = Math.max(0, targetMs - (Date.now() + clockOffsetMs));
+    if (ms === 0) {
+      setNextEnabled(true);
+      return;
+    }
     const timer = setTimeout(() => setNextEnabled(true), ms);
     return () => clearTimeout(timer);
-  }, [phase, game?.revealAt, clockOffsetMs]);
+  }, [phase, game?.revealSkipped, game?.revealOverviewAt, game?.revealAt, clockOffsetMs]);
 
   const secLeft = game?.phaseEndsAt ? Math.max(0, Math.ceil((game.phaseEndsAt - nowMs) / 1000)) : 0;
   useEffect(() => {
@@ -497,81 +510,111 @@ export function ShapeGameController({
     );
   }
 
-  // --- Phase 5: Reveal ---
+  // --- Phase 5: Reveal (Spotlight #3 -> #2 -> Mini-Drumroll -> #1 -> Overview!) ---
   if (phase === 'reveal') {
-    const isDrumrolling = game?.revealAt && nowMs < game.revealAt;
+    const isOverview =
+      Boolean(game?.revealSkipped) ||
+      (game?.revealOverviewAt ? nowMs >= game.revealOverviewAt : false);
     const myRes = game?.roundResults?.find((r) => r.playerId === joinedPlayer?.id);
     const targetShape = game?.targetShape;
     const zoom = myRes && targetShape ? computeZoomViewBox(targetShape, myRes.guess) : null;
+
+    if (!isOverview) {
+      const startMs = game?.revealStartedAt || game?.phaseStartedAt || nowMs;
+      const elapsed = Math.max(0, nowMs - startMs);
+      const count = game?.roundResults?.length || 0;
+      let statusLabel = t('spotlightRank1');
+      if (count >= 3 && elapsed < 3000) statusLabel = t('spotlightRank3');
+      else if (count >= 2 && elapsed < (count >= 3 ? 6000 : 3000)) statusLabel = t('spotlightRank2');
+      else if (elapsed < (count >= 3 ? 7800 : count >= 2 ? 4800 : 1800)) statusLabel = t('spotlightMiniDrum');
+
+      return (
+        <div className="cg-ctrl">
+          <div className="cg-ctrl-card">
+            <span className="cg-ctrl-round">{t('roundLabel', { n: round, total: totalRounds })}</span>
+            <div className="cg-ctrl-card-title">{t('watchBigScreen')}</div>
+            <p className="cg-ctrl-card-sub" style={{ fontWeight: 900, color: '#4F66B0' }}>
+              {statusLabel}
+            </p>
+            {isCrown && (
+              <button
+                type="button"
+                id="ctrl-shape-skip-spotlight"
+                className="cg-ctrl-action-btn cg-ctrl-action-btn--gold"
+                style={{ width: '100%', marginTop: 10 }}
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  audioEngine.vibrate(14);
+                  socket?.emit('shape:skip-spotlight');
+                }}
+              >
+                {t('skipRevealBtn')} ›
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div className="cg-ctrl">
         <div className="cg-ctrl-card">
           <span className="cg-ctrl-round">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          {isDrumrolling ? (
-            <>
-              <div className="cg-ctrl-card-title">{t('drumrollBanner')}</div>
-              <p className="cg-ctrl-card-sub">{t('lookAtTvTitle')}</p>
-            </>
-          ) : (
-            <>
-              <div className={`cg-ctrl-score-pill ${myRes?.rank === 1 ? 'cg-ctrl-score-pill--gold' : ''}`}>
-                {myRes?.rank === 1 && <CrownIcon style={{ width: 16, height: 12, marginRight: 5, verticalAlign: 'middle' }} />}
-                {t('youPlacedLabel', { rank: myRes?.rank || 1 })} • {myRes?.accuracyPct?.toFixed(1)}%
-              </div>
-              {zoom && targetShape && myRes && (
-                <div className="sg-ctrl-mini-square">
-                  <svg viewBox={zoom.viewBox} className="sg-grid-svg" preserveAspectRatio="xMidYMid slice">
-                    <GridLines idPrefix="ctrl-rev" />
-                    <g transform={shapeSvgTransform(targetShape)}>
-                      <path
-                        d={SHAPE_SVG_PATHS[targetShape.type]}
-                        fill={targetShape.color || '#1E293B'}
-                        stroke="#000"
-                        strokeWidth="4"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    </g>
-                    <g transform={shapeSvgTransform(myRes.guess)}>
-                      <path
-                        d={SHAPE_SVG_PATHS[myRes.guess.type]}
-                        fill={myColor}
-                        fillOpacity="0.58"
-                        stroke={myColor}
-                        strokeWidth="4"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    </g>
-                  </svg>
-                </div>
-              )}
-              <div className="cg-ctrl-card-title">
-                +{myRes?.roundPoints || 0} {t('ptsUnit')}
-              </div>
+          <div className={`cg-ctrl-score-pill ${myRes?.rank === 1 ? 'cg-ctrl-score-pill--gold' : ''}`}>
+            {myRes?.rank === 1 && <CrownIcon style={{ width: 16, height: 12, marginRight: 5, verticalAlign: 'middle' }} />}
+            {t('youPlacedLabel', { rank: myRes?.rank || 1 })} • {myRes?.accuracyPct?.toFixed(1)}%
+          </div>
+          {zoom && targetShape && myRes && (
+            <div className="sg-ctrl-mini-square">
+              <svg viewBox={zoom.viewBox} className="sg-grid-svg" preserveAspectRatio="xMidYMid slice">
+                <GridLines idPrefix="ctrl-rev" />
+                <g transform={shapeSvgTransform(targetShape)}>
+                  <path
+                    d={SHAPE_SVG_PATHS[targetShape.type]}
+                    fill={targetShape.color || '#1E293B'}
+                    stroke="#000"
+                    strokeWidth="4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
+                <g transform={shapeSvgTransform(myRes.guess)}>
+                  <path
+                    d={SHAPE_SVG_PATHS[myRes.guess.type]}
+                    fill={myColor}
+                    fillOpacity="0.58"
+                    stroke={myColor}
+                    strokeWidth="4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
+              </svg>
+            </div>
+          )}
+          <div className="cg-ctrl-card-title">
+            +{myRes?.roundPoints || 0} {t('ptsUnit')}
+          </div>
 
-              {isCrown ? (
-                <button
-                  type="button"
-                  id="ctrl-shape-next-round"
-                  className="cg-ctrl-action-btn cg-ctrl-action-btn--primary"
-                  style={{ width: '100%', background: '#4F66B0' }}
-                  disabled={!nextEnabled}
-                  onClick={() => {
-                    audioEngine.playSfx('click');
-                    audioEngine.vibrate(18);
-                    socket?.emit('shape:next-round');
-                  }}
-                >
-                  {round < totalRounds
-                    ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
-                    : `${t('seeFinalBtn')} →`}
-                </button>
-              ) : (
-                <p className="cg-ctrl-card-sub">
-                  {t('waitingLeaderNext', { name: crownPlayer?.nickname || 'Leader' })}
-                </p>
-              )}
-            </>
+          {isCrown ? (
+            <button
+              type="button"
+              id="ctrl-shape-next-round"
+              className="cg-ctrl-action-btn cg-ctrl-action-btn--primary"
+              style={{ width: '100%', background: '#4F66B0' }}
+              disabled={!nextEnabled}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                audioEngine.vibrate(18);
+                socket?.emit('shape:next-round');
+              }}
+            >
+              {round < totalRounds
+                ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
+                : `${t('seeFinalBtn')} →`}
+            </button>
+          ) : (
+            <p className="cg-ctrl-card-sub">
+              {t('waitingLeaderNext', { name: crownPlayer?.nickname || 'Leader' })}
+            </p>
           )}
         </div>
       </div>

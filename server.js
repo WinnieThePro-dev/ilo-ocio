@@ -18,6 +18,20 @@ import {
   normalizeDeg,
   scoreShapeMatch,
 } from './src/games/shape/shapeMath.js';
+import {
+  ANGLE_TOTAL_ROUNDS,
+  clampAngle,
+  generateAngleRounds,
+  scoreAngleMatch,
+} from './src/games/angle/angleMath.js';
+import {
+  BEAT_DURATION_MS,
+  BEAT_TOTAL_ROUNDS,
+  generateBeatRounds,
+  sanitizePlayerEvents,
+  scoreBeatMatch,
+} from './src/games/beat/beatMath.js';
+import { buildSpotlightTimeline } from './src/games/shared/revealSpotlight.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,10 +52,18 @@ const COLOR_TOTAL_ROUNDS = 5;
 const SHAPE_COUNTDOWN_MS = 3200;
 const SHAPE_SHOW_MS = 7000;
 const SHAPE_PICK_MS = 60000;
-const SHAPE_DRUMROLL_MS = 2800;
 const SHAPE_TOTAL_ROUNDS = 3;
 
-const PLAYABLE_GAME_IDS = ['color', 'shape'];
+const ANGLE_COUNTDOWN_MS = 3200;
+const ANGLE_SHOW_MS = 5000;
+const ANGLE_PICK_MS = 20000;
+
+const BEAT_INTRO_MS = 2200;
+const BEAT_READY_MS = 3600;
+const BEAT_DRUMROLL_MS = 2500;
+const BEAT_SUBMIT_GRACE_MS = 650;
+
+const PLAYABLE_GAME_IDS = ['color', 'shape', 'angle', 'beat'];
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -157,11 +179,63 @@ function serializeGameState(room) {
       phaseStartedAt: gs.phaseStartedAt,
       phaseEndsAt: gs.phaseEndsAt,
       revealAt: gs.revealAt,
+      revealStartedAt: gs.revealStartedAt || null,
+      revealOverviewAt: gs.revealOverviewAt || null,
+      revealSkipped: Boolean(gs.revealSkipped),
       shapes: canShowAll && roundData ? roundData.shapes : null,
       missingIndex: roundData ? roundData.missingIndex : 0,
       targetShape: canShowAll ? targetShape : null,
       remainingShapes: gs.phase === 'pick' ? remainingShapes : [],
       missingShapeSpec: gs.phase === 'pick' ? missingShapeSpec : null,
+      submittedIds: gs.submittedIds.slice(),
+      roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
+      totals: { ...gs.totals },
+      roundHistory: gs.roundHistory.slice(),
+    };
+  }
+  if (gs.gameId === 'angle') {
+    const canShowTarget = gs.phase === 'show' || gs.phase === 'reveal' || gs.phase === 'final';
+    const roundData = gs.rounds[gs.round - 1] || null;
+    return {
+      gameId: 'angle',
+      phase: gs.phase,
+      instructionPage: gs.instructionPage,
+      round: gs.round,
+      totalRounds: gs.totalRounds,
+      phaseStartedAt: gs.phaseStartedAt,
+      phaseEndsAt: gs.phaseEndsAt,
+      revealStartedAt: gs.revealStartedAt || null,
+      revealOverviewAt: gs.revealOverviewAt || null,
+      revealSkipped: Boolean(gs.revealSkipped),
+      baseTilt: roundData ? roundData.baseTilt : 0,
+      rayColor: roundData ? roundData.color : '#EF477A',
+      targetAngle: canShowTarget && roundData ? roundData.targetAngle : null,
+      submittedIds: gs.submittedIds.slice(),
+      roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
+      totals: { ...gs.totals },
+      roundHistory: gs.roundHistory.slice(),
+    };
+  }
+  if (gs.gameId === 'beat') {
+    const canShowNotes = gs.phase === 'listen' || gs.phase === 'reveal' || gs.phase === 'final';
+    const roundData = gs.rounds[gs.round - 1] || null;
+    return {
+      gameId: 'beat',
+      phase: gs.phase,
+      instructionPage: gs.instructionPage,
+      round: gs.round,
+      totalRounds: gs.totalRounds,
+      phaseStartedAt: gs.phaseStartedAt,
+      phaseEndsAt: gs.phaseEndsAt,
+      revealAt: gs.revealAt || null,
+      replaySeq: gs.replaySeq || 0,
+      grooveId: roundData ? roundData.grooveId : 'boombap',
+      grooveName: roundData ? roundData.grooveName : 'Boom-Bap Funk',
+      grooveKoName: roundData ? roundData.grooveKoName : '붐뱁 펑크',
+      grooveColor: roundData ? roundData.grooveColor : '#F5831F',
+      bpm: roundData ? roundData.bpm : 103,
+      beatCount: roundData ? roundData.beatCount : 12,
+      targetNotes: canShowNotes && roundData ? roundData.notes : [],
       submittedIds: gs.submittedIds.slice(),
       roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
       totals: { ...gs.totals },
@@ -622,10 +696,358 @@ function finalizeShapeRound(room) {
   });
 
   const nowMs = Date.now();
+  const timeline = buildSpotlightTimeline(results, nowMs);
   gs.phase = 'reveal';
   gs.phaseStartedAt = nowMs;
   gs.phaseEndsAt = null;
-  gs.revealAt = nowMs + SHAPE_DRUMROLL_MS;
+  gs.revealStartedAt = nowMs;
+  gs.revealAt = nowMs;
+  gs.revealOverviewAt = timeline.overviewAt;
+  gs.revealSkipped = false;
+  gs.roundResults = results;
+  emitRoomState(room);
+}
+
+// --- Angle Sensitivity Game ("Acute Crisis!") ---
+function startAngleGame(room, { skipInstructions = false } = {}) {
+  clearRoomGameTimer(room);
+  const totals = {};
+  for (const p of room.players) {
+    totals[p.id] = {
+      points: 0,
+      totalAccuracy: 0,
+      roundsPlayed: 0,
+      avgAccuracy: 0,
+      wins: 0,
+      bestDeltaE: null,
+      totalSubmitMs: 0,
+    };
+  }
+  const rounds = generateAngleRounds(ANGLE_TOTAL_ROUNDS);
+  room.screen = 'game:angle';
+  room.gameState = {
+    gameId: 'angle',
+    phase: skipInstructions ? 'countdown' : 'instructions',
+    instructionPage: 0,
+    round: 1,
+    totalRounds: ANGLE_TOTAL_ROUNDS,
+    rounds,
+    phaseStartedAt: Date.now(),
+    phaseEndsAt: null,
+    revealStartedAt: null,
+    revealOverviewAt: null,
+    revealSkipped: false,
+    submissions: new Map(),
+    liveDrafts: new Map(),
+    submittedIds: [],
+    roundResults: [],
+    totals,
+    roundHistory: [],
+  };
+  if (skipInstructions) beginAngleCountdown(room);
+  else emitRoomState(room);
+}
+
+function beginAngleCountdown(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'angle') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'countdown';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + ANGLE_COUNTDOWN_MS;
+  gs.revealStartedAt = null;
+  gs.revealOverviewAt = null;
+  gs.revealSkipped = false;
+  gs.submissions = new Map();
+  gs.liveDrafts = new Map();
+  gs.submittedIds = [];
+  gs.roundResults = [];
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginAngleShow(room), ANGLE_COUNTDOWN_MS);
+}
+
+function beginAngleShow(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'angle') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'show';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + ANGLE_SHOW_MS;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginAnglePick(room), ANGLE_SHOW_MS);
+}
+
+function beginAnglePick(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'angle') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'pick';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + ANGLE_PICK_MS;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => finalizeAngleRound(room), ANGLE_PICK_MS);
+}
+
+function checkAnglePickComplete(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'angle' || gs.phase !== 'pick') return;
+  if (room.players.length > 0 && room.players.every((p) => gs.submissions.has(p.id))) {
+    finalizeAngleRound(room);
+    return;
+  }
+  const connected = room.players.filter((p) => p.connected);
+  if (
+    connected.length > 0 &&
+    connected.length < room.players.length &&
+    connected.every((p) => gs.submissions.has(p.id))
+  ) {
+    const remaining = (gs.phaseEndsAt || Date.now()) - Date.now();
+    if (remaining > DISCONNECTED_SUBMIT_CAP_MS) {
+      clearRoomGameTimer(room);
+      gs.phaseEndsAt = Date.now() + DISCONNECTED_SUBMIT_CAP_MS;
+      room.gameTimer = setTimeout(() => finalizeAngleRound(room), DISCONNECTED_SUBMIT_CAP_MS);
+      emitRoomState(room);
+    }
+  }
+}
+
+function finalizeAngleRound(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'angle' || gs.phase !== 'pick') return;
+  clearRoomGameTimer(room);
+
+  const roundData = gs.rounds[gs.round - 1];
+  const results = room.players.map((p) => {
+    const saved = gs.submissions.get(p.id);
+    const draft = gs.liveDrafts.get(p.id);
+    let guessAngle = 60;
+    let autoSubmitted = true;
+    let submittedAt = Number.MAX_SAFE_INTEGER;
+
+    if (saved) {
+      guessAngle = saved.angle;
+      autoSubmitted = false;
+      submittedAt = saved.submittedAt;
+    } else if (draft) {
+      guessAngle = draft.angle;
+      autoSubmitted = true;
+    }
+
+    const score = scoreAngleMatch(roundData.targetAngle, guessAngle);
+    return {
+      playerId: p.id,
+      number: p.number,
+      nickname: p.nickname,
+      colorIndex: p.colorIndex,
+      guessAngle: Number(clampAngle(guessAngle).toFixed(1)),
+      autoSubmitted,
+      submittedAt,
+      errDeg: score.errDeg,
+      accuracyPct: score.accuracyPct,
+      roundPoints: score.roundPoints,
+      rank: 1,
+      totalPointsAfter: 0,
+    };
+  });
+
+  results.sort((a, b) => {
+    if (b.roundPoints !== a.roundPoints) return b.roundPoints - a.roundPoints;
+    if (a.submittedAt !== b.submittedAt) return a.submittedAt - b.submittedAt;
+    if (a.errDeg !== b.errDeg) return a.errDeg - b.errDeg;
+    return a.number - b.number;
+  });
+
+  results.forEach((item, idx) => {
+    item.rank = idx + 1;
+    const tot = ensurePlayerTotal(gs, item.playerId);
+    tot.points += item.roundPoints;
+    tot.roundsPlayed += 1;
+    tot.totalAccuracy += item.accuracyPct;
+    tot.avgAccuracy = Number((tot.totalAccuracy / tot.roundsPlayed).toFixed(1));
+    tot.totalSubmitMs = (tot.totalSubmitMs || 0) + (item.autoSubmitted ? ANGLE_PICK_MS : Math.max(0, item.submittedAt - gs.phaseStartedAt));
+    if (item.rank === 1) tot.wins += 1;
+    item.totalPointsAfter = tot.points;
+  });
+
+  const winner = results[0];
+  gs.roundHistory.push({
+    round: gs.round,
+    targetAngle: roundData.targetAngle,
+    color: roundData.color,
+    winnerId: winner?.playerId || null,
+    winnerNickname: winner?.nickname || '',
+    winnerNumber: winner?.number || 1,
+    winnerAccuracy: winner?.accuracyPct ?? 0,
+  });
+
+  const nowMs = Date.now();
+  const timeline = buildSpotlightTimeline(results, nowMs);
+  gs.phase = 'reveal';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = null;
+  gs.revealStartedAt = nowMs;
+  gs.revealOverviewAt = timeline.overviewAt;
+  gs.revealSkipped = false;
+  gs.roundResults = results;
+  emitRoomState(room);
+}
+
+// --- Beat Matching Game ("Drop the Brass!") ---
+function startBeatGame(room, { skipInstructions = false } = {}) {
+  clearRoomGameTimer(room);
+  const totals = {};
+  for (const p of room.players) {
+    totals[p.id] = {
+      points: 0,
+      totalAccuracy: 0,
+      roundsPlayed: 0,
+      avgAccuracy: 0,
+      wins: 0,
+      bestDeltaE: null,
+      totalSubmitMs: 0,
+    };
+  }
+  const rounds = generateBeatRounds(BEAT_TOTAL_ROUNDS);
+  room.screen = 'game:beat';
+  room.gameState = {
+    gameId: 'beat',
+    phase: skipInstructions ? 'intro' : 'instructions',
+    instructionPage: 0,
+    round: 1,
+    totalRounds: BEAT_TOTAL_ROUNDS,
+    rounds,
+    phaseStartedAt: Date.now(),
+    phaseEndsAt: null,
+    revealAt: null,
+    replaySeq: 0,
+    submissions: new Map(),
+    liveDrafts: new Map(),
+    submittedIds: [],
+    roundResults: [],
+    totals,
+    roundHistory: [],
+  };
+  if (skipInstructions) beginBeatIntro(room);
+  else emitRoomState(room);
+}
+
+function beginBeatIntro(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'beat') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'intro';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + BEAT_INTRO_MS;
+  gs.revealAt = null;
+  gs.submissions = new Map();
+  gs.liveDrafts = new Map();
+  gs.submittedIds = [];
+  gs.roundResults = [];
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginBeatListen(room), BEAT_INTRO_MS);
+}
+
+function beginBeatListen(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'beat') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'listen';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + BEAT_DURATION_MS + 350;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginBeatReady(room), BEAT_DURATION_MS + 350);
+}
+
+function beginBeatReady(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'beat') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'ready';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + BEAT_READY_MS;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginBeatTap(room), BEAT_READY_MS);
+}
+
+function beginBeatTap(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'beat') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'tap';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + BEAT_DURATION_MS;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => finalizeBeatRound(room), BEAT_DURATION_MS + BEAT_SUBMIT_GRACE_MS);
+}
+
+function finalizeBeatRound(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'beat' || gs.phase !== 'tap') return;
+  clearRoomGameTimer(room);
+
+  const roundData = gs.rounds[gs.round - 1];
+  const results = room.players.map((p) => {
+    const raw = gs.submissions.get(p.id) || gs.liveDrafts.get(p.id) || [];
+    const events = sanitizePlayerEvents(raw, BEAT_DURATION_MS);
+    const score = scoreBeatMatch(roundData.notes, events);
+
+    return {
+      playerId: p.id,
+      number: p.number,
+      nickname: p.nickname,
+      colorIndex: p.colorIndex,
+      events,
+      accuracyPct: score.accuracyPct,
+      roundPoints: score.roundPoints,
+      onsetScore: score.onsetScore,
+      durationScore: score.durationScore,
+      avgErrorMs: score.avgErrorMs,
+      hitCount: score.hitCount,
+      rank: 1,
+      totalPointsAfter: 0,
+    };
+  });
+
+  results.sort((a, b) => {
+    if (b.roundPoints !== a.roundPoints) return b.roundPoints - a.roundPoints;
+    if (a.avgErrorMs !== b.avgErrorMs) return a.avgErrorMs - b.avgErrorMs;
+    return a.number - b.number;
+  });
+
+  results.forEach((item, idx) => {
+    item.rank = idx + 1;
+    const tot = ensurePlayerTotal(gs, item.playerId);
+    tot.points += item.roundPoints;
+    tot.roundsPlayed += 1;
+    tot.totalAccuracy += item.accuracyPct;
+    tot.avgAccuracy = Number((tot.totalAccuracy / tot.roundsPlayed).toFixed(1));
+    if (item.rank === 1) tot.wins += 1;
+    item.totalPointsAfter = tot.points;
+  });
+
+  const winner = results[0];
+  gs.roundHistory.push({
+    round: gs.round,
+    grooveName: roundData.grooveName,
+    grooveColor: roundData.grooveColor,
+    winnerId: winner?.playerId || null,
+    winnerNickname: winner?.nickname || '',
+    winnerNumber: winner?.number || 1,
+    winnerAccuracy: winner?.accuracyPct ?? 0,
+  });
+
+  const nowMs = Date.now();
+  gs.phase = 'reveal';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = null;
+  gs.revealAt = nowMs + BEAT_DRUMROLL_MS;
   gs.roundResults = results;
   emitRoomState(room);
 }
@@ -1143,6 +1565,16 @@ io.on('connection', (socket) => {
       if (typeof ack === 'function') ack({ ok: true, gameId: 'shape' });
       return;
     }
+    if (resolved === 'angle') {
+      startAngleGame(room, { skipInstructions: Boolean(skipInstructions) });
+      if (typeof ack === 'function') ack({ ok: true, gameId: 'angle' });
+      return;
+    }
+    if (resolved === 'beat') {
+      startBeatGame(room, { skipInstructions: Boolean(skipInstructions) });
+      if (typeof ack === 'function') ack({ ok: true, gameId: 'beat' });
+      return;
+    }
     if (typeof ack === 'function') ack({ ok: false, reason: 'coming_soon' });
   });
 
@@ -1160,7 +1592,8 @@ io.on('connection', (socket) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
     if (!room) return;
-    if ((room.screen === 'game:color' || room.screen === 'game:shape') && !isLeaderOrHost(room)) return;
+    const inGame = ['game:color', 'game:shape', 'game:angle', 'game:beat'].includes(room.screen);
+    if (inGame && !isLeaderOrHost(room)) return;
     clearRoomGameTimer(room);
     room.gameState = null;
     room.screen = 'lobby';
@@ -1363,6 +1796,16 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('shape:skip-spotlight', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'shape' || gs.phase !== 'reveal') return;
+    gs.revealSkipped = true;
+    emitRoomState(room);
+  });
+
   socket.on('shape:next-round', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
@@ -1387,6 +1830,194 @@ io.on('connection', (socket) => {
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'shape' || gs.phase !== 'final') return;
     startShapeGame(room, { skipInstructions: true });
+  });
+
+  // --- Angle Sensitivity Game ("Acute Crisis!") ---
+  socket.on('angle:instruction-nav', ({ action } = {}) => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'angle' || gs.phase !== 'instructions') return;
+
+    if (action === 'skip') {
+      beginAngleCountdown(room);
+    } else if (action === 'next') {
+      if (gs.instructionPage < 2) {
+        gs.instructionPage += 1;
+        emitRoomState(room);
+      } else {
+        beginAngleCountdown(room);
+      }
+    } else if (action === 'prev') {
+      if (gs.instructionPage > 0) {
+        gs.instructionPage -= 1;
+        emitRoomState(room);
+      }
+    }
+  });
+
+  socket.on('angle:draft', ({ angle } = {}) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'angle' || gs.phase !== 'pick') return;
+    if (gs.submissions.has(playerId)) return;
+    gs.liveDrafts.set(playerId, { angle: clampAngle(angle) });
+  });
+
+  socket.on('angle:submit', ({ angle } = {}, ack) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'angle' || gs.phase !== 'pick') {
+      if (typeof ack === 'function') ack({ ok: false, reason: 'not_pick_phase' });
+      return;
+    }
+    if (gs.submissions.has(playerId)) {
+      if (typeof ack === 'function') ack({ ok: true, already: true });
+      return;
+    }
+
+    gs.submissions.set(playerId, {
+      angle: clampAngle(angle),
+      submittedAt: Date.now(),
+      autoSubmitted: false,
+    });
+    if (!gs.submittedIds.includes(playerId)) {
+      gs.submittedIds.push(playerId);
+    }
+
+    if (typeof ack === 'function') ack({ ok: true });
+    const allIn = room.players.length > 0 && room.players.every((p) => gs.submissions.has(p.id));
+    if (allIn) {
+      checkAnglePickComplete(room);
+    } else {
+      emitRoomState(room);
+      checkAnglePickComplete(room);
+    }
+  });
+
+  socket.on('angle:skip-spotlight', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'angle' || gs.phase !== 'reveal') return;
+    gs.revealSkipped = true;
+    emitRoomState(room);
+  });
+
+  socket.on('angle:next-round', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'angle' || gs.phase !== 'reveal') return;
+    if (gs.round < gs.totalRounds) {
+      gs.round += 1;
+      beginAngleCountdown(room);
+    } else {
+      gs.phase = 'final';
+      gs.phaseStartedAt = Date.now();
+      gs.phaseEndsAt = null;
+      emitRoomState(room);
+    }
+  });
+
+  socket.on('angle:play-again', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'angle' || gs.phase !== 'final') return;
+    startAngleGame(room, { skipInstructions: true });
+  });
+
+  // --- Beat Matching Game ("Drop the Brass!") ---
+  socket.on('beat:instruction-nav', ({ action } = {}) => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'instructions') return;
+
+    if (action === 'skip') {
+      beginBeatIntro(room);
+    } else if (action === 'next') {
+      if (gs.instructionPage < 2) {
+        gs.instructionPage += 1;
+        emitRoomState(room);
+      } else {
+        beginBeatIntro(room);
+      }
+    } else if (action === 'prev') {
+      if (gs.instructionPage > 0) {
+        gs.instructionPage -= 1;
+        emitRoomState(room);
+      }
+    }
+  });
+
+  socket.on('beat:draft', ({ events } = {}) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'tap') return;
+    gs.liveDrafts.set(playerId, sanitizePlayerEvents(events, BEAT_DURATION_MS));
+  });
+
+  socket.on('beat:submit', ({ events } = {}, ack) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'tap') {
+      if (typeof ack === 'function') ack({ ok: false, reason: 'not_tap_phase' });
+      return;
+    }
+    const clean = sanitizePlayerEvents(events, BEAT_DURATION_MS);
+    gs.submissions.set(playerId, clean);
+    if (!gs.submittedIds.includes(playerId)) {
+      gs.submittedIds.push(playerId);
+    }
+    if (typeof ack === 'function') ack({ ok: true });
+    // Note: intentionally wait for the full 7s groove + grace timer so all players finish cleanly on beat!
+  });
+
+  socket.on('beat:replay', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'reveal') return;
+    gs.replaySeq = (gs.replaySeq || 0) + 1;
+    emitRoomState(room);
+  });
+
+  socket.on('beat:next-round', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'reveal') return;
+    if (gs.round < gs.totalRounds) {
+      gs.round += 1;
+      beginBeatIntro(room);
+    } else {
+      gs.phase = 'final';
+      gs.phaseStartedAt = Date.now();
+      gs.phaseEndsAt = null;
+      emitRoomState(room);
+    }
+  });
+
+  socket.on('beat:play-again', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'final') return;
+    startBeatGame(room, { skipInstructions: true });
   });
 
   socket.on('disconnect', () => {
@@ -1439,11 +2070,13 @@ io.on('connection', (socket) => {
         }
         checkColorPickComplete(liveRoom);
         checkShapePickComplete(liveRoom);
+        checkAnglePickComplete(liveRoom);
         emitRoomState(liveRoom);
       }, PLAYER_DISCONNECT_GRACE_MS);
 
       checkColorPickComplete(room);
       checkShapePickComplete(room);
+      checkAnglePickComplete(room);
     } else if (role === 'host' && room.hostSocketId === socket.id) {
       room.hostSocketId = null;
       // Keep room alive for 10 minutes so refreshes/reconnects stay smooth

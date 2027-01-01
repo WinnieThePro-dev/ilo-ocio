@@ -1,0 +1,146 @@
+/* --- Angle Sensitivity Game: "Acute Crisis!" / "각이 안 나오네?!" --- */
+
+.ag-stage-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 100%;
+  border-radius: 16px;
+  border: 5px solid #000000;
+  background-color: #F8FAFC;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.72), 0 22px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  margin: 0 auto;
+}
+
+.ag-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ag-angle-diff-pill {
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: #FFE66D;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
+}
+
+.ag-mini-inset {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 72px;
+  height: 46px;
+  border-radius: 8px;
+  background: rgba(248, 250, 252, 0.94);
+  border: 2.5px solid #0F172A;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.ag-mini-inset--spot {
+  width: 104px;
+  height: 66px;
+  top: 10px;
+  right: 10px;
+}
+
+/* Phone interactive touch protractor board */
+.ag-ctrl-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  flex-shrink: 0;
+  border-radius: 14px;
+  border: 3px solid #0F172A;
+  background: #F8FAFC;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+.ag-ctrl-board:active {
+  cursor: grabbing;
+}
+
+.ag-ctrl-panel {
+  flex: 1;
+  min-height: 0;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ag-slider-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #334155;
+  letter-spacing: 0.04em;
+}
+
+.ag-nudge-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.ag-nudge-btn {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 2.5px solid #0F172A;
+  background: #F1F5F9;
+  color: #0F172A;
+  font-family: var(--font-num), var(--font-display);
+  font-size: 0.9rem;
+  box-shadow: 0 3px 0 #0F172A;
+  transition: transform 0.08s ease;
+}
+
+.ag-nudge-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #0F172A;
+}
+
+/* Hub Angle Card Preview */
+.hub-game-angle-preview {
+  width: 100%;
+  height: 28px;
+  border-radius: 6px;
+  border: 2.5px solid #000000;
+  background-color: #F8FAFC;
+  background-image:
+    linear-gradient(to right, rgba(239, 71, 122, 0.2) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(239, 71, 122, 0.2) 1px, transparent 1px);
+  background-size: 14px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.hub-game-card--angle {
+  background: linear-gradient(150deg, #FFFDF8 0%, #FFE6EE 100%);
+  box-shadow: 0 7px 0 #000000, -4px 4px 0 rgba(239, 71, 122, 0.48);
+}
+
+.hub-game-card--angle .hub-sense-tag {
+  background: #FFC7D9;
+}
+
+.hub-game-card--angle .hub-play-badge {
+  background: #EF477A;
+}
