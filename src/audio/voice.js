@@ -1,7 +1,9 @@
+import { APP_CONFIG } from '../config.js';
+
 // Voice engine for ilo ocio:
 // 1. Orchestral "ilo ocio!" (일로 오시오) intro fanfare + synthesized choir formants + speech
 // 2. Cute baby-like voice cues inspired by Rhythm Heaven Groove & Super Mario Party Jamboree!
-// Also automatically plays custom MP3 files if dropped in public/audio/.
+// Also automatically plays custom MP3 files if dropped in public/audio/ and APP_CONFIG.useCustomAudioFiles is true.
 
 const VOWEL_FORMANTS = {
   i: [300, 2300, 3000], // "ee" in 일/i
@@ -150,6 +152,7 @@ export class VoiceEngine {
   }
 
   async checkCustom(name) {
+    if (!APP_CONFIG.useCustomAudioFiles) return null;
     if (this.customChecked.has(name)) return this.customChecked.get(name);
     const url = `/audio/${name}.mp3`;
     try {

@@ -13,10 +13,10 @@ export const PLAYER_COLORS = [
   { index: 7, id: 'aqua',     hex: '#8AFAFF', light: '#C8FCFF', dark: '#3EB8BF', text: '#000000', en: 'Aqua',     ko: '아쿠아',   eyeTilt: -14 },
 
   // Row 3
-  { index: 8,  id: 'charcoal', hex: '#464646', light: '#7A7A7A', dark: '#1F1F1F', text: '#FFFFFF', en: 'Charcoal', ko: '차콜',   eyeTilt: -12 },
-  { index: 9,  id: 'brown',    hex: '#573300', light: '#8A5C1F', dark: '#331D00', text: '#FFFFFF', en: 'Brown',    ko: '브라운', eyeTilt: -10 },
-  { index: 10, id: 'forest',   hex: '#003300', light: '#2D6E2D', dark: '#001A00', text: '#FFFFFF', en: 'Forest',   ko: '포레스트', eyeTilt: -14 },
-  { index: 11, id: 'purple',   hex: '#530084', light: '#8B33BE', dark: '#2E004A', text: '#FFFFFF', en: 'Purple',   ko: '퍼플',   eyeTilt: -11 },
+  { index: 8,  id: 'charcoal', hex: '#464646', light: '#7A7A7A', dark: '#1F1F1F', text: '#FFFFFF', eye: '#FFFFFF', en: 'Charcoal', ko: '차콜',   eyeTilt: -12 },
+  { index: 9,  id: 'brown',    hex: '#573300', light: '#8A5C1F', dark: '#331D00', text: '#FFFFFF', eye: '#FFFFFF', en: 'Brown',    ko: '브라운', eyeTilt: -10 },
+  { index: 10, id: 'forest',   hex: '#003300', light: '#2D6E2D', dark: '#001A00', text: '#FFFFFF', eye: '#FFFFFF', en: 'Forest',   ko: '포레스트', eyeTilt: -14 },
+  { index: 11, id: 'purple',   hex: '#530084', light: '#8B33BE', dark: '#2E004A', text: '#FFFFFF', eye: '#FFFFFF', en: 'Purple',   ko: '퍼플',   eyeTilt: -11 },
 ];
 
 export const HERO_BALL_COLORS = {

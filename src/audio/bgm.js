@@ -1,5 +1,7 @@
+import { APP_CONFIG } from '../config.js';
+
 // Joyful Nintendo Switch / Mario Party inspired procedural BGM scheduler!
-// Automatically uses /audio/bgm-home.mp3 or /audio/bgm-lobby.mp3 if the user drops custom files in public/audio/.
+// Automatically uses /audio/bgm-home.mp3 or /audio/bgm-lobby.mp3 if the user drops custom files in public/audio/ and enables APP_CONFIG.useCustomAudioFiles.
 
 const NOTE = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
@@ -57,6 +59,7 @@ export class ProceduralBGM {
   }
 
   async checkCustomFile(name) {
+    if (!APP_CONFIG.useCustomAudioFiles) return null;
     if (this.customChecked.has(name)) return this.customChecked.get(name);
     const url = `/audio/${name}.mp3`;
     try {

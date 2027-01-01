@@ -227,7 +227,7 @@ export function LobbyScreen({
                     <MascotFace
                       fill={color.hex}
                       ringColor="transparent"
-                      eyeColor="#000000"
+                      eyeColor={color.eye || '#000000'}
                       ringWidth={0}
                       eyeTilt={color.eyeTilt}
                       style={{ width: '100%', height: '100%' }}

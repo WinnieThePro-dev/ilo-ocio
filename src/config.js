@@ -8,15 +8,18 @@ export const APP_CONFIG = {
 
   // Creator info shown inside the About modal — customize anytime!
   creator: {
-    name: 'WinnieThePro',
+    name: 'Win Kim',
     handle: '@WinnieThePro-dev',
     githubUrl: 'https://github.com/WinnieThePro-dev/ilo-ocio',
-    // Set your real email address here to enable 1-click mailto fallback
-    email: '',
+    email: 'winkim08@gmail.com',
   },
 
-  // Automatic feedback/bug email endpoint (e.g. Formspree URL like 'https://formspree.io/f/xxxxxxx')
-  // Once set, clicking "Send" in About -> Feedback delivers emails automatically with zero backend!
+  // Automatic feedback/bug email endpoint from Formspree (looks like 'https://formspree.io/f/abcd1234').
+  // Once pasted here, clicking "Send Automatically" in About -> Feedback delivers emails straight to winkim08@gmail.com!
   // You can also set the FORMSPREE_ENDPOINT env var when running server.js.
   feedbackEndpoint: '',
+
+  // Set to true if you drop custom MP3 files into public/audio/ (bgm-home.mp3, bgm-lobby.mp3, voice-intro.mp3, etc.)
+  // Leaving this false keeps the browser console completely clean while using procedural Web Audio!
+  useCustomAudioFiles: false,
 };
