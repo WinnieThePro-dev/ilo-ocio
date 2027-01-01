@@ -20,18 +20,27 @@ const FLOATING_ITEMS = [
   { kind: 'pencil',        fx: 0.92, fy: 0.92, size: 'clamp(124px, 16vw, 270px)',   vx: -8.0, vy: -5.1, r0: -22, omega: -1.3 },
 ];
 
-// Small crisp colored confetti dots matching the 4 hero colors (PDF Panel 2) — slow & calm
+// Small crisp colored confetti dots matching the 4 hero colors (PDF Panel 2) — spread widely, slow drift + gentle fade in/out!
 const CONFETTI_DOTS = [
-  { color: '#F5831F', top: '14%', left: '17%', size: 14, dur: 64, delay: -8,  ax: '12vw',  ay: '10vh',  bx: '-9vw',  by: '14vh' },
-  { color: '#EF477A', top: '22%', left: '28%', size: 12, dur: 74, delay: -24, ax: '-12vw', ay: '11vh',  bx: '10vw',  by: '-9vh' },
-  { color: '#4F66B0', top: '34%', left: '22%', size: 16, dur: 68, delay: -16, ax: '14vw',  ay: '-10vh', bx: '7vw',   by: '12vh' },
-  { color: '#7AC79B', top: '62%', left: '19%', size: 14, dur: 82, delay: -36, ax: '13vw',  ay: '-14vh', bx: '-10vw', by: '-8vh' },
-  { color: '#F5831F', top: '52%', left: '60%', size: 15, dur: 58, delay: -12, ax: '-13vw', ay: '-11vh', bx: '11vw',  by: '10vh' },
-  { color: '#EF477A', top: '70%', left: '72%', size: 16, dur: 76, delay: -28, ax: '-14vw', ay: '-12vh', bx: '10vw',  by: '-13vh' },
-  { color: '#7AC79B', top: '26%', left: '70%', size: 13, dur: 88, delay: -44, ax: '-13vw', ay: '12vh',  bx: '12vw',  by: '9vh' },
-  { color: '#4F66B0', top: '12%', left: '48%', size: 13, dur: 78, delay: -18, ax: '12vw',  ay: '13vh',  bx: '-11vw', by: '10vh' },
-  { color: '#F5831F', top: '86%', left: '40%', size: 14, dur: 66, delay: -32, ax: '14vw',  ay: '-12vh', bx: '-12vw', by: '-9vh' },
-  { color: '#EF477A', top: '82%', left: '84%', size: 12, dur: 62, delay: -20, ax: '-13vw', ay: '-12vh', bx: '-7vw',  by: '-16vh' },
+  { color: '#F5831F', top: '6%',  left: '6%',  size: 14, dur: 64, delay: -8,  fadeDur: 11, fadeDelay: -2,  ax: '11vw',  ay: '9vh',   bx: '-8vw',  by: '12vh' },
+  { color: '#EF477A', top: '14%', left: '24%', size: 12, dur: 74, delay: -24, fadeDur: 14, fadeDelay: -6,  ax: '-10vw', ay: '11vh',  bx: '10vw',  by: '-8vh' },
+  { color: '#4F66B0', top: '8%',  left: '49%', size: 15, dur: 78, delay: -18, fadeDur: 12, fadeDelay: -9,  ax: '12vw',  ay: '12vh',  bx: '-11vw', by: '9vh' },
+  { color: '#7AC79B', top: '9%',  left: '74%', size: 13, dur: 86, delay: -40, fadeDur: 16, fadeDelay: -4,  ax: '-12vw', ay: '11vh',  bx: '11vw',  by: '8vh' },
+  { color: '#F5831F', top: '12%', left: '93%', size: 13, dur: 68, delay: -14, fadeDur: 10, fadeDelay: -7,  ax: '-11vw', ay: '10vh',  bx: '-6vw',  by: '14vh' },
+
+  { color: '#4F66B0', top: '34%', left: '5%',  size: 16, dur: 68, delay: -16, fadeDur: 15, fadeDelay: -11, ax: '13vw',  ay: '-9vh',  bx: '7vw',   by: '12vh' },
+  { color: '#7AC79B', top: '38%', left: '36%', size: 12, dur: 82, delay: -32, fadeDur: 13, fadeDelay: -3,  ax: '10vw',  ay: '-11vh', bx: '-12vw', by: '9vh' },
+  { color: '#F5831F', top: '44%', left: '62%', size: 15, dur: 58, delay: -12, fadeDur: 11, fadeDelay: -8,  ax: '-12vw', ay: '-10vh', bx: '10vw',  by: '10vh' },
+  { color: '#EF477A', top: '40%', left: '92%', size: 14, dur: 72, delay: -28, fadeDur: 17, fadeDelay: -5,  ax: '-12vw', ay: '9vh',   bx: '-8vw',  by: '-11vh' },
+
+  { color: '#7AC79B', top: '63%', left: '12%', size: 14, dur: 82, delay: -36, fadeDur: 12, fadeDelay: -10, ax: '13vw',  ay: '-12vh', bx: '-9vw',  by: '-8vh' },
+  { color: '#EF477A', top: '68%', left: '42%', size: 11, dur: 70, delay: -22, fadeDur: 15, fadeDelay: -1,  ax: '-10vw', ay: '-11vh', bx: '12vw',  by: '8vh' },
+  { color: '#4F66B0', top: '64%', left: '78%', size: 16, dur: 76, delay: -30, fadeDur: 14, fadeDelay: -12, ax: '-13vw', ay: '-10vh', bx: '9vw',   by: '-12vh' },
+  { color: '#F5831F', top: '72%', left: '94%', size: 12, dur: 66, delay: -19, fadeDur: 9,  fadeDelay: -4,  ax: '-11vw', ay: '-9vh',  bx: '-6vw',  by: '10vh' },
+
+  { color: '#EF477A', top: '89%', left: '8%',  size: 13, dur: 62, delay: -20, fadeDur: 13, fadeDelay: -7,  ax: '12vw',  ay: '-11vh', bx: '6vw',   by: '-14vh' },
+  { color: '#F5831F', top: '91%', left: '34%', size: 14, dur: 66, delay: -32, fadeDur: 16, fadeDelay: -13, ax: '13vw',  ay: '-11vh', bx: '-11vw', by: '-8vh' },
+  { color: '#7AC79B', top: '90%', left: '66%', size: 13, dur: 79, delay: -44, fadeDur: 11, fadeDelay: -6,  ax: '-11vw', ay: '-12vh', bx: '11vw',  by: '-9vh' },
 ];
 
 function SymbolGlyph({ item }) {
@@ -302,6 +311,8 @@ export function AnimatedBackground({ calm = false }) {
                 '--ay': d.ay,
                 '--bx': d.bx,
                 '--by': d.by,
+                '--fade-dur': `${d.fadeDur}s`,
+                '--fade-delay': `${d.fadeDelay}s`,
               }}
             />
           ))}

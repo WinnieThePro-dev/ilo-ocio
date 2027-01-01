@@ -11,6 +11,13 @@ import {
   rgbToHex,
   scoreColorMatch,
 } from './src/games/color/colorMath.js';
+import {
+  SIZE_MAX,
+  SIZE_MIN,
+  generateShapeRounds,
+  normalizeDeg,
+  scoreShapeMatch,
+} from './src/games/shape/shapeMath.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,7 +34,14 @@ const COLOR_SHOW_MS = 6000;
 const COLOR_PICK_MS = 30000;
 const COLOR_DRUMROLL_MS = 2800;
 const COLOR_TOTAL_ROUNDS = 5;
-const PLAYABLE_GAME_IDS = ['color'];
+
+const SHAPE_COUNTDOWN_MS = 3200;
+const SHAPE_SHOW_MS = 7000;
+const SHAPE_PICK_MS = 60000;
+const SHAPE_DRUMROLL_MS = 2800;
+const SHAPE_TOTAL_ROUNDS = 3;
+
+const PLAYABLE_GAME_IDS = ['color', 'shape'];
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -118,6 +132,42 @@ function serializeGameState(room) {
       roundHistory: gs.roundHistory.slice(),
     };
   }
+  if (gs.gameId === 'shape') {
+    const canShowAll = gs.phase === 'show' || gs.phase === 'reveal' || gs.phase === 'final';
+    const roundData = gs.rounds[gs.round - 1] || null;
+    const targetShape = roundData ? roundData.shapes[roundData.missingIndex] : null;
+    const remainingShapes = roundData
+      ? roundData.shapes.filter((_, i) => i !== roundData.missingIndex)
+      : [];
+    const missingShapeSpec = targetShape
+      ? {
+          type: targetShape.type,
+          stretchX: targetShape.stretchX,
+          stretchY: targetShape.stretchY,
+          color: targetShape.color,
+        }
+      : null;
+
+    return {
+      gameId: 'shape',
+      phase: gs.phase,
+      instructionPage: gs.instructionPage,
+      round: gs.round,
+      totalRounds: gs.totalRounds,
+      phaseStartedAt: gs.phaseStartedAt,
+      phaseEndsAt: gs.phaseEndsAt,
+      revealAt: gs.revealAt,
+      shapes: canShowAll && roundData ? roundData.shapes : null,
+      missingIndex: roundData ? roundData.missingIndex : 0,
+      targetShape: canShowAll ? targetShape : null,
+      remainingShapes: gs.phase === 'pick' ? remainingShapes : [],
+      missingShapeSpec: gs.phase === 'pick' ? missingShapeSpec : null,
+      submittedIds: gs.submittedIds.slice(),
+      roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
+      totals: { ...gs.totals },
+      roundHistory: gs.roundHistory.slice(),
+    };
+  }
   return null;
 }
 
@@ -160,6 +210,7 @@ function ensurePlayerTotal(gs, playerId) {
       avgAccuracy: 0,
       wins: 0,
       bestDeltaE: null,
+      totalSubmitMs: 0,
     };
   }
   return gs.totals[playerId];
@@ -176,6 +227,7 @@ function startColorGame(room, { skipInstructions = false } = {}) {
       avgAccuracy: 0,
       wins: 0,
       bestDeltaE: null,
+      totalSubmitMs: 0,
     };
   }
   const roundColors = generateRoundColors(COLOR_TOTAL_ROUNDS);
@@ -328,8 +380,9 @@ function finalizeColorRound(room) {
   });
 
   results.sort((a, b) => {
-    if (a.deltaE !== b.deltaE) return a.deltaE - b.deltaE;
+    if (b.roundPoints !== a.roundPoints) return b.roundPoints - a.roundPoints;
     if (a.submittedAt !== b.submittedAt) return a.submittedAt - b.submittedAt;
+    if (a.deltaE !== b.deltaE) return a.deltaE - b.deltaE;
     return a.number - b.number;
   });
 
@@ -340,6 +393,7 @@ function finalizeColorRound(room) {
     tot.roundsPlayed += 1;
     tot.totalAccuracy += item.accuracyPct;
     tot.avgAccuracy = Number((tot.totalAccuracy / tot.roundsPlayed).toFixed(1));
+    tot.totalSubmitMs = (tot.totalSubmitMs || 0) + (item.autoSubmitted ? COLOR_PICK_MS : Math.max(0, item.submittedAt - gs.phaseStartedAt));
     if (item.rank === 1) tot.wins += 1;
     if (tot.bestDeltaE === null || item.deltaE < tot.bestDeltaE) {
       tot.bestDeltaE = item.deltaE;
@@ -363,6 +417,215 @@ function finalizeColorRound(room) {
   gs.phaseStartedAt = nowMs;
   gs.phaseEndsAt = null;
   gs.revealAt = nowMs + COLOR_DRUMROLL_MS;
+  gs.roundResults = results;
+  emitRoomState(room);
+}
+
+// --- Shape Sensitivity Game ("Out of Shape!" / "대충 맞지 않아?!") ---
+function startShapeGame(room, { skipInstructions = false } = {}) {
+  clearRoomGameTimer(room);
+  const totals = {};
+  for (const p of room.players) {
+    totals[p.id] = {
+      points: 0,
+      totalAccuracy: 0,
+      roundsPlayed: 0,
+      avgAccuracy: 0,
+      wins: 0,
+      bestDeltaE: null,
+      totalSubmitMs: 0,
+    };
+  }
+  const rounds = generateShapeRounds(SHAPE_TOTAL_ROUNDS);
+  room.screen = 'game:shape';
+  room.gameState = {
+    gameId: 'shape',
+    phase: skipInstructions ? 'countdown' : 'instructions',
+    instructionPage: 0,
+    round: 1,
+    totalRounds: SHAPE_TOTAL_ROUNDS,
+    rounds,
+    phaseStartedAt: Date.now(),
+    phaseEndsAt: null,
+    revealAt: null,
+    submissions: new Map(),
+    liveDrafts: new Map(),
+    submittedIds: [],
+    roundResults: [],
+    totals,
+    roundHistory: [],
+  };
+
+  if (skipInstructions) {
+    beginShapeCountdown(room);
+  } else {
+    emitRoomState(room);
+  }
+}
+
+function beginShapeCountdown(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'shape') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'countdown';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + SHAPE_COUNTDOWN_MS;
+  gs.revealAt = null;
+  gs.submissions = new Map();
+  gs.liveDrafts = new Map();
+  gs.submittedIds = [];
+  gs.roundResults = [];
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginShapeShow(room), SHAPE_COUNTDOWN_MS);
+}
+
+function beginShapeShow(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'shape' || gs.phase !== 'countdown') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'show';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + SHAPE_SHOW_MS;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => beginShapePick(room), SHAPE_SHOW_MS);
+}
+
+function beginShapePick(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'shape' || gs.phase !== 'show') return;
+  clearRoomGameTimer(room);
+  const nowMs = Date.now();
+  gs.phase = 'pick';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = nowMs + SHAPE_PICK_MS;
+  emitRoomState(room);
+  room.gameTimer = setTimeout(() => finalizeShapeRound(room), SHAPE_PICK_MS);
+}
+
+function checkShapePickComplete(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'shape' || gs.phase !== 'pick') return;
+  if (room.players.length === 0) return;
+
+  const allSubmitted = room.players.every((p) => gs.submissions.has(p.id));
+  if (allSubmitted) {
+    clearRoomGameTimer(room);
+    finalizeShapeRound(room);
+    return;
+  }
+
+  const connected = room.players.filter((p) => p.connected);
+  if (
+    connected.length > 0 &&
+    connected.length < room.players.length &&
+    connected.every((p) => gs.submissions.has(p.id))
+  ) {
+    const remaining = (gs.phaseEndsAt || Date.now()) - Date.now();
+    if (remaining > DISCONNECTED_SUBMIT_CAP_MS) {
+      clearRoomGameTimer(room);
+      gs.phaseEndsAt = Date.now() + DISCONNECTED_SUBMIT_CAP_MS;
+      room.gameTimer = setTimeout(() => finalizeShapeRound(room), DISCONNECTED_SUBMIT_CAP_MS);
+      emitRoomState(room);
+    }
+  }
+}
+
+function finalizeShapeRound(room) {
+  const gs = room.gameState;
+  if (!gs || gs.gameId !== 'shape' || gs.phase !== 'pick') return;
+  clearRoomGameTimer(room);
+
+  const roundData = gs.rounds[gs.round - 1];
+  const target = roundData.shapes[roundData.missingIndex];
+
+  const results = room.players.map((p) => {
+    const saved = gs.submissions.get(p.id);
+    const draft = gs.liveDrafts.get(p.id);
+    let x = 50;
+    let y = 50;
+    let size = 48;
+    let rotation = 0;
+    let autoSubmitted = true;
+    let submittedAt = Number.MAX_SAFE_INTEGER;
+
+    if (saved) {
+      x = saved.x;
+      y = saved.y;
+      size = saved.size;
+      rotation = saved.rotation;
+      autoSubmitted = false;
+      submittedAt = saved.submittedAt;
+    } else if (draft) {
+      x = draft.x;
+      y = draft.y;
+      size = draft.size;
+      rotation = draft.rotation;
+      autoSubmitted = true;
+    }
+
+    const guess = {
+      type: target.type,
+      stretchX: target.stretchX,
+      stretchY: target.stretchY,
+      x,
+      y,
+      size,
+      rotation,
+    };
+    const score = scoreShapeMatch(target, guess);
+
+    return {
+      playerId: p.id,
+      number: p.number,
+      nickname: p.nickname,
+      colorIndex: p.colorIndex,
+      guess,
+      autoSubmitted,
+      submittedAt,
+      iou: score.iou,
+      accuracyPct: score.accuracyPct,
+      roundPoints: score.roundPoints,
+      rank: 1,
+      totalPointsAfter: 0,
+    };
+  });
+
+  results.sort((a, b) => {
+    if (b.roundPoints !== a.roundPoints) return b.roundPoints - a.roundPoints;
+    if (a.submittedAt !== b.submittedAt) return a.submittedAt - b.submittedAt;
+    if (b.iou !== a.iou) return b.iou - a.iou;
+    return a.number - b.number;
+  });
+
+  results.forEach((item, idx) => {
+    item.rank = idx + 1;
+    const tot = ensurePlayerTotal(gs, item.playerId);
+    tot.points += item.roundPoints;
+    tot.roundsPlayed += 1;
+    tot.totalAccuracy += item.accuracyPct;
+    tot.avgAccuracy = Number((tot.totalAccuracy / tot.roundsPlayed).toFixed(1));
+    tot.totalSubmitMs = (tot.totalSubmitMs || 0) + (item.autoSubmitted ? SHAPE_PICK_MS : Math.max(0, item.submittedAt - gs.phaseStartedAt));
+    if (item.rank === 1) tot.wins += 1;
+    item.totalPointsAfter = tot.points;
+  });
+
+  const winner = results[0];
+  gs.roundHistory.push({
+    round: gs.round,
+    targetShape: target,
+    winnerId: winner?.playerId || null,
+    winnerNickname: winner?.nickname || '',
+    winnerNumber: winner?.number || 1,
+    winnerAccuracy: winner?.accuracyPct ?? 0,
+  });
+
+  const nowMs = Date.now();
+  gs.phase = 'reveal';
+  gs.phaseStartedAt = nowMs;
+  gs.phaseEndsAt = null;
+  gs.revealAt = nowMs + SHAPE_DRUMROLL_MS;
   gs.roundResults = results;
   emitRoomState(room);
 }
@@ -550,8 +813,8 @@ io.on('connection', (socket) => {
 
     const id = `p_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const token = playerToken || `t_${Math.random().toString(36).slice(2)}${Date.now()}`;
-    const startX = 0.28 + ((nextNum - 1) % 4) * 0.14;
-    const startY = 0.34 + Math.floor((nextNum - 1) / 4) * 0.22;
+    const startX = 0.56 + ((nextNum - 1) % 4) * 0.105;
+    const startY = 0.36 + Math.floor((nextNum - 1) / 4) * 0.24;
 
     const newPlayer = {
       id,
@@ -870,12 +1133,17 @@ io.on('connection', (socket) => {
       gameId === 'random'
         ? PLAYABLE_GAME_IDS[Math.floor(Math.random() * PLAYABLE_GAME_IDS.length)]
         : gameId;
-    if (resolved !== 'color') {
-      if (typeof ack === 'function') ack({ ok: false, reason: 'coming_soon' });
+    if (resolved === 'color') {
+      startColorGame(room, { skipInstructions: Boolean(skipInstructions) });
+      if (typeof ack === 'function') ack({ ok: true, gameId: 'color' });
       return;
     }
-    startColorGame(room, { skipInstructions: Boolean(skipInstructions) });
-    if (typeof ack === 'function') ack({ ok: true, gameId: 'color' });
+    if (resolved === 'shape') {
+      startShapeGame(room, { skipInstructions: Boolean(skipInstructions) });
+      if (typeof ack === 'function') ack({ ok: true, gameId: 'shape' });
+      return;
+    }
+    if (typeof ack === 'function') ack({ ok: false, reason: 'coming_soon' });
   });
 
   socket.on('game:back-to-hub', () => {
@@ -892,7 +1160,7 @@ io.on('connection', (socket) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
     if (!room) return;
-    if (room.screen === 'game:color' && !isLeaderOrHost(room)) return;
+    if ((room.screen === 'game:color' || room.screen === 'game:shape') && !isLeaderOrHost(room)) return;
     clearRoomGameTimer(room);
     room.gameState = null;
     room.screen = 'lobby';
@@ -1013,6 +1281,114 @@ io.on('connection', (socket) => {
     startColorGame(room, { skipInstructions: true });
   });
 
+  // --- Shape Sensitivity Game ("Out of Shape!") ---
+  socket.on('shape:instruction-nav', ({ action } = {}) => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'shape' || gs.phase !== 'instructions') return;
+
+    if (action === 'skip') {
+      beginShapeCountdown(room);
+    } else if (action === 'next') {
+      if (gs.instructionPage < 2) {
+        gs.instructionPage += 1;
+        emitRoomState(room);
+      } else {
+        beginShapeCountdown(room);
+      }
+    } else if (action === 'prev') {
+      if (gs.instructionPage > 0) {
+        gs.instructionPage -= 1;
+        emitRoomState(room);
+      }
+    }
+  });
+
+  socket.on('shape:draft', ({ x, y, size, rotation } = {}) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'shape' || gs.phase !== 'pick') return;
+    if (gs.submissions.has(playerId)) return;
+    gs.liveDrafts.set(playerId, {
+      x: clamp(x, 0, 100),
+      y: clamp(y, 0, 100),
+      size: clamp(size, SIZE_MIN, SIZE_MAX),
+      rotation: normalizeDeg(rotation),
+    });
+  });
+
+  socket.on('shape:submit', ({ x, y, size, rotation } = {}, ack) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'shape' || gs.phase !== 'pick') {
+      if (typeof ack === 'function') ack({ ok: false, reason: 'not_pick_phase' });
+      return;
+    }
+    if (gs.submissions.has(playerId)) {
+      if (typeof ack === 'function') ack({ ok: true, already: true });
+      return;
+    }
+
+    const entry = {
+      x: clamp(x, 0, 100),
+      y: clamp(y, 0, 100),
+      size: clamp(size, SIZE_MIN, SIZE_MAX),
+      rotation: normalizeDeg(rotation),
+      submittedAt: Date.now(),
+      autoSubmitted: false,
+    };
+
+    gs.submissions.set(playerId, entry);
+    if (!gs.submittedIds.includes(playerId)) {
+      gs.submittedIds.push(playerId);
+    }
+
+    io.to(room.code).emit('shape:player-submitted', {
+      playerId,
+      count: gs.submittedIds.length,
+      total: room.players.length,
+    });
+    if (typeof ack === 'function') ack({ ok: true });
+
+    const allIn = room.players.length > 0 && room.players.every((p) => gs.submissions.has(p.id));
+    if (allIn) {
+      checkShapePickComplete(room);
+    } else {
+      emitRoomState(room);
+      checkShapePickComplete(room);
+    }
+  });
+
+  socket.on('shape:next-round', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'shape' || gs.phase !== 'reveal') return;
+    if (gs.round < gs.totalRounds) {
+      gs.round += 1;
+      beginShapeCountdown(room);
+    } else {
+      gs.phase = 'final';
+      gs.phaseStartedAt = Date.now();
+      gs.phaseEndsAt = null;
+      emitRoomState(room);
+    }
+  });
+
+  socket.on('shape:play-again', () => {
+    if (!joinedRoomCode) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || !isLeaderOrHost(room)) return;
+    const gs = room.gameState;
+    if (!gs || gs.gameId !== 'shape' || gs.phase !== 'final') return;
+    startShapeGame(room, { skipInstructions: true });
+  });
+
   socket.on('disconnect', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
@@ -1062,10 +1438,12 @@ io.on('connection', (socket) => {
           }
         }
         checkColorPickComplete(liveRoom);
+        checkShapePickComplete(liveRoom);
         emitRoomState(liveRoom);
       }, PLAYER_DISCONNECT_GRACE_MS);
 
       checkColorPickComplete(room);
+      checkShapePickComplete(room);
     } else if (role === 'host' && room.hostSocketId === socket.id) {
       room.hostSocketId = null;
       // Keep room alive for 10 minutes so refreshes/reconnects stay smooth

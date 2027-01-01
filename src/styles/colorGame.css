@@ -698,18 +698,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 2px solid rgba(255, 255, 255, 0.2);
+  gap: 10px;
+  min-height: 50px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.58);
   min-width: 0;
 }
 
 .cg-podium-player-name {
   font-family: var(--font-display);
-  font-size: clamp(0.75rem, 1.15vw, 0.98rem);
-  color: #FFFFFF;
+  font-size: clamp(1rem, 1.85vw, 1.48rem);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

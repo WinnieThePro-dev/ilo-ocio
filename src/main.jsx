@@ -10,6 +10,7 @@ import './styles/lobby.css';
 import './styles/controller.css';
 import './styles/hub.css';
 import './styles/colorGame.css';
+import './styles/shapeGame.css';
 
 import { audioEngine, loadPrefs } from './audio/audioEngine.js';
 import { createTranslator } from './i18n.js';
@@ -20,6 +21,7 @@ import { HomeScreen } from './screens/HomeScreen.jsx';
 import { LobbyScreen } from './screens/LobbyScreen.jsx';
 import { GameHubScreen } from './screens/GameHubScreen.jsx';
 import { ColorGameHost } from './games/color/ColorGameHost.jsx';
+import { ShapeGameHost } from './games/shape/ShapeGameHost.jsx';
 import { ControllerScreen } from './screens/ControllerScreen.jsx';
 import { HostP2PManager } from './net/p2pCursor.js';
 
@@ -134,7 +136,7 @@ function HostApp() {
       }
       setRoomState(state);
       p2p.syncPlayers(state.players || []);
-      if (state.screen === 'hub' || state.screen === 'game:color') {
+      if (state.screen === 'hub' || state.screen === 'game:color' || state.screen === 'game:shape') {
         setScreen(state.screen);
       } else if (state.screen === 'lobby' && screenRef.current !== 'home') {
         setScreen('lobby');
@@ -294,6 +296,20 @@ function HostApp() {
           onInstructionNav={(action) => socketRef.current?.emit('color:instruction-nav', { action })}
           onNextRound={() => socketRef.current?.emit('color:next-round')}
           onPlayAgain={() => socketRef.current?.emit('color:play-again')}
+          onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
+          onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+        />
+      )}
+
+      {screen === 'game:shape' && (
+        <ShapeGameHost
+          roomState={roomState}
+          clockOffsetMs={clockOffsetRef.current}
+          t={t}
+          lang={prefs.lang}
+          onInstructionNav={(action) => socketRef.current?.emit('shape:instruction-nav', { action })}
+          onNextRound={() => socketRef.current?.emit('shape:next-round')}
+          onPlayAgain={() => socketRef.current?.emit('shape:play-again')}
           onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
           onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
         />

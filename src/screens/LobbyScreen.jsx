@@ -10,6 +10,31 @@ function smoothstep(v) {
   return x * x * (3 - 2 * x);
 }
 
+// Force-field that keeps player cursors (including crown above & name pill below) from covering the QR code!
+function pushOutsideQr(px, py, qrRect, vw, vh) {
+  if (!qrRect || qrRect.width === 0 || qrRect.height === 0) return { px, py };
+  const padX = 56;
+  const padTop = 64;
+  const padBottom = 64;
+  const l = qrRect.left - padX;
+  const r = qrRect.right + padX;
+  const t = qrRect.top - padTop;
+  const b = qrRect.bottom + padBottom;
+
+  if (px <= l || px >= r || py <= t || py >= b) return { px, py };
+
+  const candidates = [];
+  if (l >= 24) candidates.push({ px: l, py, d: px - l });
+  if (r <= vw - 24) candidates.push({ px: r, py, d: r - px });
+  if (t >= 24) candidates.push({ px, py: t, d: py - t });
+  if (b <= vh - 24) candidates.push({ px, py: b, d: b - py });
+  if (candidates.length === 0) {
+    return { px: Math.min(vw - 24, r), py };
+  }
+  candidates.sort((a, c) => a.d - c.d);
+  return { px: candidates[0].px, py: candidates[0].py };
+}
+
 export function LobbyScreen({
   roomState,
   cursorTargetsRef,
@@ -27,6 +52,8 @@ export function LobbyScreen({
 
   const swatchRefs = useRef({});
   const swatchRectsRef = useRef({});
+  const qrFrameRef = useRef(null);
+  const qrRectRef = useRef(null);
   const cursorElsRef = useRef({});
   const domCacheRef = useRef({});
   const smoothedRef = useRef({});
@@ -69,7 +96,7 @@ export function LobbyScreen({
     };
   }, [roomCode]);
 
-  // Cache swatch bounding rects on mount/resize so hit-testing & hover NEVER thrash layout!
+  // Cache swatch & QR frame bounding rects on mount/resize so hit-testing & force-field NEVER thrash layout!
   useEffect(() => {
     const updateRects = () => {
       const map = {};
@@ -78,15 +105,18 @@ export function LobbyScreen({
         if (el) map[c.index] = el.getBoundingClientRect();
       }
       swatchRectsRef.current = map;
+      qrRectRef.current = qrFrameRef.current ? qrFrameRef.current.getBoundingClientRect() : null;
     };
     updateRects();
-    const timer = setTimeout(updateRects, 350);
+    const timer1 = setTimeout(updateRects, 350);
+    const timer2 = setTimeout(updateRects, 900);
     window.addEventListener('resize', updateRects);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(timer1);
+      clearTimeout(timer2);
       window.removeEventListener('resize', updateRects);
     };
-  }, [players.length]);
+  }, [players.length, joinUrl]);
 
   // Silky 60-120fps requestAnimationFrame loop driving BOTH:
   // 1) Top-left mascot icon real-time beat-bounce synced to Social Lounge.mp3
@@ -164,8 +194,15 @@ export function LobbyScreen({
         cur.x += dx * posAlpha;
         cur.y += dy * posAlpha;
 
-        const px = cur.x * vw;
-        const py = cur.y * vh;
+        let px = cur.x * vw;
+        let py = cur.y * vh;
+        const pushed = pushOutsideQr(px, py, qrRectRef.current, vw, vh);
+        if (pushed.px !== px || pushed.py !== py) {
+          px = pushed.px;
+          py = pushed.py;
+          cur.x = px / vw;
+          cur.y = py / vh;
+        }
         el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
 
         // Detect active movement with slight hysteresis hold so morph never flickers
@@ -369,7 +406,7 @@ export function LobbyScreen({
           <div className="qr-heading">{t('scanTitle')}</div>
           <p className="qr-sub">{t('scanSub')}</p>
 
-          <div className="qr-frame">
+          <div ref={qrFrameRef} className="qr-frame">
             {joinUrl ? (
               <ScribbleQRCode value={joinUrl} alt={`QR code to join room ${roomCode}`} />
             ) : (

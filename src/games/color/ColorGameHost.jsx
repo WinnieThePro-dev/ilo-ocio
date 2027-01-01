@@ -274,10 +274,16 @@ export function ColorGameHost({
   const finalStandings = useMemo(() => {
     const arr = players
       .map((p) => {
-        const stats = game?.totals?.[p.id] || { points: 0, avgAccuracy: 0, wins: 0 };
+        const stats = game?.totals?.[p.id] || { points: 0, avgAccuracy: 0, wins: 0, totalSubmitMs: Number.MAX_SAFE_INTEGER };
         return { ...p, ...stats };
       })
-      .sort((a, b) => b.points - a.points || b.avgAccuracy - a.avgAccuracy || a.number - b.number);
+      .sort(
+        (a, b) =>
+          b.points - a.points ||
+          (a.totalSubmitMs ?? Number.MAX_SAFE_INTEGER) - (b.totalSubmitMs ?? Number.MAX_SAFE_INTEGER) ||
+          b.avgAccuracy - a.avgAccuracy ||
+          a.number - b.number
+      );
     return arr.map((item, idx) => ({ ...item, rank: idx + 1 }));
   }, [players, game?.totals]);
 
@@ -547,15 +553,23 @@ export function ColorGameHost({
                   </div>
                 </div>
 
-                <div className="cg-podium-player">
+                <div
+                  className="cg-podium-player"
+                  style={{
+                    backgroundColor: pc ? pc.hex : '#FFFFFF',
+                    color: pc ? pc.text : '#000000',
+                    borderColor: isWinner ? '#FFC82C' : '#FFFFFF',
+                  }}
+                >
                   <span
                     className="player-chip-num"
                     style={{
-                      width: 24,
-                      height: 24,
-                      fontSize: '0.78rem',
-                      background: pc ? pc.hex : '#FFF',
-                      color: pc ? pc.text : '#000',
+                      width: 32,
+                      height: 32,
+                      fontSize: '1.05rem',
+                      background: 'rgba(255, 255, 255, 0.92)',
+                      color: '#000000',
+                      borderColor: '#000000',
                       flexShrink: 0,
                     }}
                   >
@@ -648,10 +662,25 @@ export function ColorGameHost({
                 </div>
               </div>
 
-              <div className="cg-podium-player">
+              <div
+                className="cg-podium-player"
+                style={{
+                  backgroundColor: bgHex,
+                  color: ink,
+                  borderColor: isWinner ? '#FFC82C' : '#FFFFFF',
+                }}
+              >
                 <span
                   className="player-chip-num"
-                  style={{ width: 24, height: 24, fontSize: '0.78rem', background: bgHex, color: ink, flexShrink: 0 }}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    fontSize: '1.05rem',
+                    background: 'rgba(255, 255, 255, 0.92)',
+                    color: '#000000',
+                    borderColor: '#000000',
+                    flexShrink: 0,
+                  }}
                 >
                   {p.number}
                 </span>

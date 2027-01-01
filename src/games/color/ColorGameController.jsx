@@ -290,7 +290,6 @@ export function ColorGameController({
   if (phase === 'pick') {
     const serverLocked = Boolean(submittedHex || game?.submittedIds?.includes(joinedPlayer?.id));
     if (serverLocked) {
-      const displayHex = submittedHex || initialSubmission?.hex || hex;
       return (
         <div className="cg-ctrl">
           <div className="cg-ctrl-row">
@@ -299,12 +298,31 @@ export function ColorGameController({
               {secLeft}s
             </span>
           </div>
-          <div className="cg-ctrl-card">
+          <div className="cg-ctrl-card" id="ctrl-color-locked-secret">
             <div className="cg-ctrl-score-pill" style={{ background: '#166534' }}>
               ✓ {t('colorLockedTitle')}
             </div>
-            <div className="cg-ctrl-big-swatch" style={{ background: displayHex }} />
-            <div className="cg-ctrl-preview-hex" style={{ color: '#0F172A' }}>{displayHex}</div>
+            <div
+              style={{
+                width: 92,
+                height: 92,
+                borderRadius: 18,
+                background: '#F1F5F9',
+                border: '3px solid #0F172A',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '6px 0',
+              }}
+              aria-hidden="true"
+            >
+              <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#0F172A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4" y="11" width="16" height="10" rx="2" fill="#0F172A" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                <circle cx="12" cy="16" r="1.4" fill="#FFFFFF" stroke="none" />
+              </svg>
+            </div>
+            <div className="cg-ctrl-card-title">{t('colorLockedSecret')}</div>
             <p className="cg-ctrl-card-sub">
               {t('waitingOthersPick', {
                 count: game?.submittedIds?.length || 1,
@@ -598,9 +616,15 @@ export function ColorGameController({
   const sortedFinal = players
     .map((p) => ({
       ...p,
-      ...(game?.totals?.[p.id] || { points: 0, avgAccuracy: 0, wins: 0 }),
+      ...(game?.totals?.[p.id] || { points: 0, avgAccuracy: 0, wins: 0, totalSubmitMs: Number.MAX_SAFE_INTEGER }),
     }))
-    .sort((a, b) => b.points - a.points || b.avgAccuracy - a.avgAccuracy);
+    .sort(
+      (a, b) =>
+        b.points - a.points ||
+        (a.totalSubmitMs ?? Number.MAX_SAFE_INTEGER) - (b.totalSubmitMs ?? Number.MAX_SAFE_INTEGER) ||
+        b.avgAccuracy - a.avgAccuracy ||
+        a.number - b.number
+    );
   const myFinalRank = Math.max(1, sortedFinal.findIndex((p) => p.id === joinedPlayer?.id) + 1);
   const myTotals = sortedFinal.find((p) => p.id === joinedPlayer?.id);
 

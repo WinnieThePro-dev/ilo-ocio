@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { GAME_CATEGORIES, PRECISION_GAMES } from '../games/catalog.js';
+import { GAME_CATEGORIES, PLAYABLE_GAMES, PRECISION_GAMES } from '../games/catalog.js';
 import { getPlayerColor } from '../data/colors.js';
 import { CrownIcon, MascotFace } from '../components/MascotFace.jsx';
 import { PlayerCursor, buildTeardropPath } from '../components/PlayerCursor.jsx';
@@ -192,9 +192,14 @@ export function GameHubScreen({
         return;
       }
     }
-    if (selectedCategory === 'precision' && hit(gameBtnRefs.current.color)) {
-      audioEngine.playSfx('startPress');
-      onLaunchGame('color');
+    if (selectedCategory === 'precision') {
+      for (const pg of PLAYABLE_GAMES) {
+        if (hit(gameBtnRefs.current[pg.id])) {
+          audioEngine.playSfx('startPress');
+          onLaunchGame(pg.id);
+          return;
+        }
+      }
     }
   }, [lastClickEvent]);
 
@@ -220,10 +225,12 @@ export function GameHubScreen({
         if (tvFocus === 'back') move('randomToggle');
         else if (tvFocus === 'randomToggle') move(allRandomMode ? 'playRandom' : 'game-color');
         else if (catIdx !== -1 && selectedCategory === 'precision') move('game-color');
+        else if (tvFocus === 'game-color') move('game-shape');
       } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
         e.preventDefault();
         if (tvFocus === 'playRandom') move('randomToggle');
         else if (tvFocus === 'randomToggle') move('back');
+        else if (tvFocus === 'game-shape') move('game-color');
         else if (tvFocus === 'game-color') move(`cat-${selectedCategory}`);
       } else if (k === 'ArrowDown' || k === 's' || k === 'S') {
         e.preventDefault();
@@ -243,7 +250,7 @@ export function GameHubScreen({
           onSelectCategory(prevCat.id);
         } else if (catIdx === 0) {
           move('back');
-        } else if (tvFocus === 'game-color') {
+        } else if (tvFocus === 'game-color' || tvFocus === 'game-shape') {
           move('randomToggle');
         }
       } else if (k === 'Enter' || k === ' ') {
@@ -263,6 +270,9 @@ export function GameHubScreen({
         } else if (tvFocus === 'game-color') {
           audioEngine.playSfx('startPress');
           onLaunchGame('color');
+        } else if (tvFocus === 'game-shape') {
+          audioEngine.playSfx('startPress');
+          onLaunchGame('shape');
         }
       }
     };
@@ -379,7 +389,7 @@ export function GameHubScreen({
                   <div className="hub-cat-sub">{lang === 'ko' ? cat.en : cat.ko}</div>
                 </div>
                 <span className={`hub-cat-pill ${cat.playable ? '' : 'hub-cat-pill--soon'}`}>
-                  {cat.playable ? t('playableCount', { n: 1 }) : t('soonTag')}
+                  {cat.playable ? t('playableCount', { n: PLAYABLE_GAMES.length }) : t('soonTag')}
                 </span>
               </button>
             );
@@ -404,21 +414,37 @@ export function GameHubScreen({
             <div className="hub-games-grid">
               {PRECISION_GAMES.map((game) => {
                 if (game.playable) {
+                  const isShape = game.id === 'shape';
+                  const focusKey = `game-${game.id}`;
                   return (
                     <button
                       key={game.id}
                       ref={(el) => (gameBtnRefs.current[game.id] = el)}
                       type="button"
-                      id="hub-game-color"
-                      className={`hub-game-card hub-game-card--playable ${tvFocus === 'game-color' ? 'tv-focused' : ''}`}
-                      onMouseEnter={() => setTvFocus('game-color')}
+                      id={`hub-game-${game.id}`}
+                      className={`hub-game-card hub-game-card--playable ${isShape ? 'hub-game-card--shape' : ''} ${tvFocus === focusKey ? 'tv-focused' : ''}`}
+                      onMouseEnter={() => setTvFocus(focusKey)}
                       onClick={() => {
                         audioEngine.playSfx('startPress');
                         onLaunchGame(game.id);
                       }}
                     >
                       <div>
-                        <div className="hub-game-spectrum" aria-hidden="true" />
+                        {isShape ? (
+                          <div className="hub-game-shape-preview" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="-100 -100 200 200">
+                              <polygon points="0,-88 86,68 -86,68" fill="#7AC79B" stroke="#000" strokeWidth="16" strokeLinejoin="round" />
+                            </svg>
+                            <svg width="20" height="20" viewBox="-100 -100 200 200">
+                              <polygon points="0,-90 22,-28 88,-28 34,12 54,78 0,38 -54,78 -34,12 -88,-28 -22,-28" fill="#F5831F" stroke="#000" strokeWidth="14" strokeLinejoin="round" />
+                            </svg>
+                            <svg width="20" height="20" viewBox="-100 -100 200 200">
+                              <circle cx="0" cy="0" r="76" fill="#EF477A" stroke="#000" strokeWidth="16" />
+                            </svg>
+                          </div>
+                        ) : (
+                          <div className="hub-game-spectrum" aria-hidden="true" />
+                        )}
                         <div className="hub-game-top">
                           <span className="hub-sense-tag">
                             {lang === 'ko' ? game.koSense : game.enSense}

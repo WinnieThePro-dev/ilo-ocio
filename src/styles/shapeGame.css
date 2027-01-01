@@ -1,0 +1,401 @@
+/* --- Shape Sensitivity Game: "Out of Shape!" / "대충 맞지 않아?!" --- */
+
+/* Shared crisp blueprint grid surface */
+.sg-grid-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 100%;
+  border-radius: 16px;
+  border: 5px solid #000000;
+  background-color: #F8FAFC;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.72), 0 22px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  margin: 0 auto;
+}
+
+.sg-grid-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Host Show phase (7s full stage) */
+.sg-show-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.sg-show-topbar {
+  width: 100%;
+  max-width: 1060px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sg-show-stage-box {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1060px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-show-stage-box .sg-grid-stage {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+}
+
+.sg-show-bar {
+  width: min(560px, 84vw);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgba(15, 18, 28, 0.88);
+  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+/* Host Pick phase (60s — 2 shapes left on TV!) */
+.sg-pick-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 18px;
+  align-items: center;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.sg-pick-stage-box {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-pick-stage-box .sg-grid-stage {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  border-color: #FFFFFF;
+}
+
+.sg-pick-sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+/* Reveal Legend Pills */
+.sg-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #CBD5E1;
+}
+
+.sg-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sg-legend-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 2px solid #FFFFFF;
+}
+
+.sg-legend-swatch--translucent {
+  background: rgba(245, 131, 31, 0.56);
+  border-style: dashed;
+}
+
+/* Drumroll stage before reveal squares */
+.sg-drumroll-box {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  width: min(760px, 92vw);
+  margin: auto;
+  border-radius: 18px;
+  border: 5px solid #FFFFFF;
+  background: #F8FAFC;
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-drumroll-shape {
+  animation: sgDrumSpin 0.55s linear infinite;
+}
+
+@keyframes sgDrumSpin {
+  0%   { transform: rotate(0deg) scale(0.92); }
+  50%  { transform: rotate(180deg) scale(1.1); }
+  100% { transform: rotate(360deg) scale(0.92); }
+}
+
+/* Ranked Zoomed-In Comparison Squares (worst smallest LEFT -> 1st place BIGGEST RIGHT!) */
+.sg-reveal-squares {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(10px, 1.8vw, 24px);
+  padding: 6px 8px 4px;
+}
+
+.sg-square-col {
+  flex-basis: 0;
+  min-width: 96px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(36px) scale(0.92);
+  pointer-events: none;
+}
+
+.sg-square-col--shown {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  animation: podiumRise 0.44s var(--ease-spring) forwards;
+}
+
+.sg-square-stage-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sg-square-frame {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  max-width: 100%;
+  border-radius: 14px;
+  border: 4px solid #FFFFFF;
+  background: #F8FAFC;
+  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-square-frame--winner {
+  border-color: var(--crown-gold);
+  border-width: 5px;
+  box-shadow: 0 0 0 3px #000000, 0 10px 28px rgba(255, 200, 44, 0.35);
+}
+
+.sg-square-pct-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #FFFFFF;
+  border: 2px solid #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.sg-square-pct {
+  font-family: var(--font-num), var(--font-display);
+  font-size: clamp(0.95rem, 1.9vw, 1.55rem);
+}
+
+.sg-square-pts {
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  font-weight: 900;
+  opacity: 0.88;
+}
+
+.sg-square-offscreen {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #FFFFFF;
+  font-family: var(--font-body);
+  font-size: 0.66rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* --- Phone Controller: Interactive Multi-Touch Grid + 4 Bottom Sliders --- */
+.sg-ctrl-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 2.5px solid #0F172A;
+  background: #F8FAFC;
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.sg-ctrl-tip {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #475569;
+  text-align: center;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sg-ctrl-sliders {
+  flex: 1;
+  min-height: 0;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 6px;
+}
+
+.sg-slider-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+}
+
+.sg-slider-label {
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #0F172A;
+}
+
+.sg-slider-val {
+  font-family: var(--font-num), var(--font-display);
+  font-size: 0.85rem;
+  color: #334155;
+  text-align: right;
+}
+
+.sg-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  border: 1.5px solid #0F172A;
+  outline: none;
+  touch-action: pan-x;
+}
+
+.sg-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--thumb-color, #F5831F);
+  border: 2.5px solid #0F172A;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.sg-ctrl-mini-square {
+  width: min(210px, 56vw);
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  border: 3px solid #0F172A;
+  background: #F8FAFC;
+  overflow: hidden;
+  box-shadow: 0 6px 0 #0F172A;
+}
+
+/* Hub preview graphic for Out of Shape! card */
+.hub-game-shape-preview {
+  width: 100%;
+  height: 28px;
+  border-radius: 6px;
+  border: 2.5px solid #000000;
+  background-color: #F8FAFC;
+  background-image:
+    linear-gradient(to right, rgba(79, 102, 176, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 102, 176, 0.22) 1px, transparent 1px);
+  background-size: 14px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 18px;
+  margin-bottom: 10px;
+}
+
+.hub-game-card--shape {
+  background: linear-gradient(150deg, #F8FAFC 0%, #E6EEFF 100%);
+  box-shadow: 0 7px 0 #000000, -4px 4px 0 rgba(79, 102, 176, 0.45);
+}
+
+.hub-game-card--shape .hub-sense-tag {
+  background: #CBD8FF;
+}
+
+.hub-game-card--shape .hub-play-badge {
+  background: #4F66B0;
+}
