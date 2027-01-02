@@ -67,8 +67,8 @@ function shuffle(arr) {
 }
 
 export function buildRound5Event(targetAngle, baseTilt, forcedType = null) {
-  // Shadow only spawns when both angle arms clear the head/shoulders silhouette cleanly (not steep 77°..103°).
-  const shadowSafe = targetAngle <= 76 || targetAngle >= 104;
+  // Shadow only spawns when both angle arms clear the enlarged head/shoulders silhouette cleanly.
+  const shadowSafe = targetAngle <= 68 || targetAngle >= 112;
   const pool = shadowSafe
     ? ['goo', 'shadow', 'broken_lcd', 'cat', 'sticky_note']
     : ['goo', 'broken_lcd', 'cat', 'sticky_note'];

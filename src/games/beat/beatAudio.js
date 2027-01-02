@@ -313,88 +313,77 @@ function playElectricPiano(ctx, dest, reverbBus, t, durSec, midis, gain = 0.07) 
   });
 }
 
-// --- 5 Catchy K-Pop Song Arrangements (Full Drums + Sidechained Chords + Synth Bass + Hook!) ---
+// --- 5 Catchy K-Pop Song Arrangements scaled cleanly to 5.0s (32 / 40 / 48 steps) ---
 const SONG_ARRANGEMENTS = {
   royalpop: {
-    // Candy Crush Pop — F Major bright dance-pop (Bbmaj7 -> C7 -> Am7 -> Dm7)
+    // Candy Crush Pop — 120 BPM, 40 steps (2.5 bars), F Major (Bbmaj7 -> C7 -> Am7)
     chords: [
       { bar: 0, midis: [58, 62, 65, 69], bass: 46 },
       { bar: 1, midis: [60, 64, 67, 70], bass: 48 },
       { bar: 2, midis: [57, 60, 64, 67], bass: 45 },
-      { bar: 3, midis: [62, 65, 69, 72], bass: 50 },
     ],
-    // Catchy chorus pluck hook [stepIndex, midi, lenSteps]
     hook: [
       [0, 74, 2], [3, 77, 2], [6, 74, 2], [8, 72, 2], [11, 74, 2], [14, 72, 2],
       [16, 76, 2], [19, 79, 2], [22, 76, 2], [24, 74, 2], [27, 72, 2], [30, 70, 2],
-      [32, 72, 2], [35, 76, 2], [38, 79, 2], [40, 76, 2], [43, 72, 2], [46, 76, 2],
-      [48, 77, 2], [51, 74, 2], [54, 72, 2], [56, 74, 2], [59, 77, 2], [61, 81, 3],
+      [32, 72, 2], [35, 76, 2], [37, 81, 3],
     ],
     style: 'dance',
     bright: 2600,
   },
   seoulfunk: {
-    // Midnight Disco — G Minor nu-disco funk (Gm9 -> C13 -> Fmaj7 -> D7)
+    // Midnight Disco — 120 BPM, 40 steps (2.5 bars), G Minor (Gm9 -> C13 -> Fmaj7)
     chords: [
       { bar: 0, midis: [55, 58, 62, 65, 69], bass: 43 },
       { bar: 1, midis: [60, 64, 67, 70, 74], bass: 48 },
       { bar: 2, midis: [53, 57, 60, 64], bass: 41 },
-      { bar: 3, midis: [62, 66, 69, 72], bass: 50 },
     ],
     hook: [
       [0, 74, 2], [2, 77, 1], [4, 79, 2], [7, 77, 2], [10, 74, 2], [14, 72, 2],
       [16, 76, 2], [18, 79, 2], [22, 81, 2], [24, 79, 2], [28, 76, 2], [30, 74, 2],
-      [32, 72, 2], [35, 74, 2], [38, 77, 2], [40, 81, 2], [44, 77, 2], [46, 74, 2],
-      [48, 78, 2], [51, 74, 2], [54, 72, 2], [56, 74, 2], [60, 78, 2], [62, 81, 2],
+      [32, 72, 2], [35, 74, 2], [37, 77, 3],
     ],
     style: 'disco',
     bright: 2800,
   },
   dreamyrnb: {
-    // Velvet Groove — Eb Major silky K-pop R&B (3 bars = 48 steps, Abmaj7 -> Gm7 -> Fm9/Bb13)
+    // Velvet Groove — 96 BPM, 32 steps (2 bars), Eb Major (Abmaj7 -> Gm7)
     chords: [
       { bar: 0, midis: [56, 60, 63, 67], bass: 44 },
       { bar: 1, midis: [55, 58, 62, 65], bass: 43 },
-      { bar: 2, midis: [53, 56, 60, 63, 67], bass: 41 },
     ],
     hook: [
       [0, 75, 3], [4, 72, 2], [6, 75, 3], [10, 79, 3], [14, 77, 2],
-      [16, 74, 3], [20, 70, 2], [22, 74, 3], [26, 75, 3], [30, 72, 2],
-      [32, 72, 3], [36, 75, 2], [38, 77, 2], [40, 79, 3], [44, 82, 4],
+      [16, 74, 3], [20, 70, 2], [22, 74, 3], [26, 75, 3], [29, 79, 3],
     ],
     style: 'rnb',
     bright: 1900,
   },
   hypercrush: {
-    // Cyber Crush — A Minor high-energy girl-crush (Am -> F -> C -> E7)
+    // Cyber Crush — 144 BPM, 48 steps (3 bars), A Minor (Am -> F -> C)
     chords: [
       { bar: 0, midis: [57, 60, 64, 69], bass: 45 },
       { bar: 1, midis: [53, 57, 60, 64], bass: 41 },
       { bar: 2, midis: [60, 64, 67, 72], bass: 48 },
-      { bar: 3, midis: [52, 56, 59, 62], bass: 40 },
     ],
     hook: [
       [0, 81, 1], [2, 76, 1], [4, 79, 2], [6, 76, 2], [8, 81, 1], [10, 76, 1], [12, 74, 2], [14, 76, 2],
       [16, 77, 1], [18, 72, 1], [20, 76, 2], [22, 72, 2], [24, 77, 2], [28, 76, 2], [30, 72, 2],
-      [32, 79, 1], [34, 76, 1], [36, 81, 2], [38, 79, 2], [40, 76, 2], [44, 79, 2], [46, 76, 2],
-      [48, 80, 2], [50, 76, 2], [52, 79, 2], [56, 80, 2], [59, 83, 2], [62, 81, 2],
+      [32, 79, 1], [34, 76, 1], [36, 81, 2], [38, 79, 2], [40, 76, 2], [44, 79, 2], [46, 84, 2],
     ],
     style: 'crush',
     bright: 3100,
   },
   sunshine: {
-    // Bubblegum Bounce — C Major upbeat bubbly chorus (Fmaj7 -> G6 -> Em7 -> Am9)
+    // Bubblegum Bounce — 120 BPM, 40 steps (2.5 bars), C Major (Fmaj7 -> G6 -> Em7)
     chords: [
       { bar: 0, midis: [53, 57, 60, 64], bass: 41 },
       { bar: 1, midis: [55, 59, 62, 64], bass: 43 },
       { bar: 2, midis: [52, 55, 59, 62], bass: 40 },
-      { bar: 3, midis: [57, 60, 64, 67, 71], bass: 45 },
     ],
     hook: [
       [0, 72, 2], [2, 76, 2], [4, 79, 2], [6, 76, 1], [8, 77, 2], [11, 76, 2], [14, 72, 2],
       [16, 74, 2], [18, 79, 2], [20, 81, 2], [22, 79, 2], [24, 76, 2], [28, 74, 2], [30, 72, 2],
-      [32, 76, 2], [35, 79, 2], [38, 83, 2], [40, 79, 2], [44, 76, 2], [46, 74, 2],
-      [48, 72, 2], [50, 76, 2], [52, 79, 2], [55, 81, 2], [58, 79, 2], [61, 84, 3],
+      [32, 76, 2], [35, 79, 2], [37, 84, 3],
     ],
     style: 'dance',
     bright: 2700,
@@ -404,7 +393,8 @@ const SONG_ARRANGEMENTS = {
 function scheduleKpopSong(ctx, musicBus, reverbBus, songId, t0) {
   const song = KPOP_SONGS.find((s) => s.id === songId) || KPOP_SONGS[0];
   const arr = SONG_ARRANGEMENTS[song.id] || SONG_ARRANGEMENTS.royalpop;
-  const stepDur = BEAT_DURATION_MS / 1000 / song.totalSteps;
+  const totalSec = BEAT_DURATION_MS / 1000;
+  const stepDur = totalSec / song.totalSteps;
   const barDur = stepDur * 16;
 
   // 1) Drums + collect exact kick times for lush sidechain pump
@@ -414,8 +404,8 @@ function scheduleKpopSong(ctx, musicBus, reverbBus, songId, t0) {
     const t = t0 + i * stepDur;
     const isLastTwo = i >= song.totalSteps - 2;
 
-    if (i === 0 || i === 32) {
-      hitCrash(ctx, musicBus, reverbBus, t, 0.08);
+    if (i === 0 || (i === 16 && song.totalSteps >= 32)) {
+      hitCrash(ctx, musicBus, reverbBus, t, i === 0 ? 0.08 : 0.055);
     }
 
     if (arr.style === 'rnb') {
@@ -442,7 +432,6 @@ function scheduleKpopSong(ctx, musicBus, reverbBus, songId, t0) {
       }
       hitHat(ctx, musicBus, t, step === 10, step % 2 === 0 ? 0.072 : 0.042);
     } else {
-      // Bright dance-pop / bubblegum bounce
       if (step % 4 === 0) {
         hitKick(ctx, musicBus, t, 0.6);
         kickTimes.push(t);
@@ -455,33 +444,38 @@ function scheduleKpopSong(ctx, musicBus, reverbBus, songId, t0) {
     }
   }
 
-  // 2) Chords + Bouncy Octave Bassline
+  // 2) Chords + Bouncy Octave Bassline (clamped cleanly to 5.0s!)
   for (const ch of arr.chords) {
-    const chT = t0 + ch.bar * barDur;
+    const startOffset = ch.bar * barDur;
+    if (startOffset >= totalSec - 0.05) continue;
+    const chT = t0 + startOffset;
+    const chDur = Math.min(barDur, totalSec - startOffset) - 0.03;
+
     if (arr.style === 'rnb') {
-      playElectricPiano(ctx, musicBus, reverbBus, chT, barDur - 0.04, ch.midis, 0.075);
-      playChordPad(ctx, musicBus, reverbBus, chT, barDur - 0.04, ch.midis, {
+      playElectricPiano(ctx, musicBus, reverbBus, chT, chDur, ch.midis, 0.075);
+      playChordPad(ctx, musicBus, reverbBus, chT, chDur, ch.midis, {
         sidechainSteps: kickTimes,
         stepDur,
         bright: arr.bright,
         gain: 0.045,
       });
     } else {
-      playChordPad(ctx, musicBus, reverbBus, chT, barDur - 0.04, ch.midis, {
+      playChordPad(ctx, musicBus, reverbBus, chT, chDur, ch.midis, {
         sidechainSteps: kickTimes,
         stepDur,
         bright: arr.bright,
         gain: 0.068,
       });
-      // Bright chord stab accent on beat 2.5
-      playElectricPiano(ctx, musicBus, reverbBus, chT + 6 * stepDur, stepDur * 2.5, ch.midis.slice(1), 0.048);
+      if (startOffset + 6 * stepDur < totalSec - 0.08) {
+        playElectricPiano(ctx, musicBus, reverbBus, chT + 6 * stepDur, stepDur * 2.5, ch.midis.slice(1), 0.048);
+      }
     }
 
-    // Bouncy K-pop synth bass pattern (root + octave jump!)
     const bassSteps = arr.style === 'rnb'
       ? [[0, 0, 4], [6, 0, 2], [8, 12, 2], [10, 0, 4]]
       : [[0, 0, 2], [2, 12, 1.5], [4, 0, 2], [6, 12, 1.5], [8, 0, 2], [10, 12, 1.5], [12, 0, 2], [14, 12, 1.5]];
     for (const [st, semi, len] of bassSteps) {
+      if (startOffset + st * stepDur >= totalSec - 0.04) continue;
       playSynthBass(ctx, musicBus, chT + st * stepDur, stepDur * len, ch.bass + semi, 0.22);
     }
   }
@@ -501,175 +495,163 @@ function scheduleKpopSong(ctx, musicBus, reverbBus, songId, t0) {
   }
 }
 
-// --- Realistic 12-Voice Stadium Crowd Cheering "HEY!" / "HEEEEY!" Synthesizer ---
-export function scheduleCrowdHey(ctx, vocalBus, reverbBus, startTime, durationSec, rootMidi = 65, isLong = false) {
-  const dur = Math.max(0.11, durationSec);
-  const voiceCount = 12;
-  const noiseBuf = getNoiseBuffer(ctx);
+// --- Real Recorded/Neural Human Crowd & Solo "Hey!" MP3 Sample Loader ---
+const HEY_SAMPLE_URLS = {
+  crowdShort1: '/audio/hey/crowd-short-1.mp3',
+  crowdShort2: '/audio/hey/crowd-short-2.mp3',
+  crowdLong: '/audio/hey/crowd-long.mp3',
+  solo: [
+    '/audio/hey/solo-1.mp3',
+    '/audio/hey/solo-2.mp3',
+    '/audio/hey/solo-3.mp3',
+    '/audio/hey/solo-4.mp3',
+    '/audio/hey/solo-5.mp3',
+    '/audio/hey/solo-6.mp3',
+    '/audio/hey/solo-7.mp3',
+    '/audio/hey/solo-8.mp3',
+  ],
+};
 
-  // Subtle hype crowd clap / stadium air burst on shout onset
-  const air = ctx.createBufferSource();
-  air.buffer = noiseBuf;
-  const airBp = ctx.createBiquadFilter();
-  airBp.type = 'bandpass';
-  airBp.frequency.setValueAtTime(1950, startTime);
-  airBp.Q.value = 0.85;
-  const airG = ctx.createGain();
-  airG.gain.setValueAtTime(0.0001, startTime);
-  airG.gain.linearRampToValueAtTime(0.14, startTime + 0.012);
-  airG.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(0.11, dur * 0.6));
-  air.connect(airBp);
-  airBp.connect(airG);
-  airG.connect(vocalBus);
-  if (reverbBus) airG.connect(reverbBus);
-  air.start(startTime);
-  air.stop(startTime + 0.14);
+const rawBytesCache = new Map();
+const decodedCtxCache = new WeakMap();
+let preloadPromise = null;
+let crowdShortToggle = 0;
 
-  // Harmonized stadium shout chord degrees (root, +5th, +octave)
-  const harmOffsets = [0, 0, 0, 7, 7, 12];
-
-  for (let v = 0; v < voiceCount; v++) {
-    const isFemale = v >= 6;
-    const stagger = (v / voiceCount) * 0.022 + Math.random() * 0.008; // natural 0..28ms human onset spread
-    const t = startTime + stagger;
-    const vDur = Math.max(0.095, dur - stagger * 0.55 + (Math.random() - 0.5) * 0.018);
-
-    // Pitch & formant scaling per voice
-    const baseMidi = rootMidi - (isFemale ? 0 : 12) + harmOffsets[v % harmOffsets.length];
-    const targetHz = midiToHz(baseMidi + (Math.random() - 0.5) * 0.28);
-    const formantScale = isFemale
-      ? 1.12 + (v - 6) * 0.022
-      : 0.94 + v * 0.018;
-
-    // 1) Breath aspiration "[h]" attack (28..45ms)
-    const hDur = isLong ? 0.044 : 0.028;
-    const hSrc = ctx.createBufferSource();
-    hSrc.buffer = noiseBuf;
-    const hBp = ctx.createBiquadFilter();
-    hBp.type = 'bandpass';
-    hBp.frequency.setValueAtTime((1750 + Math.random() * 550) * (isFemale ? 1.12 : 0.96), t);
-    hBp.Q.value = 1.6;
-    const hG = ctx.createGain();
-    hG.gain.setValueAtTime(0.0001, t);
-    hG.gain.linearRampToValueAtTime(0.032, t + 0.008);
-    hG.gain.exponentialRampToValueAtTime(0.0001, t + hDur);
-    hSrc.connect(hBp);
-    hBp.connect(hG);
-
-    // 2) Glottal excitation source (sawtooth + triangle + faint vocal breath noise)
-    const glottalBus = ctx.createGain();
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc2.type = 'triangle';
-
-    // Energetic crowd shout scoop (-1.5 semitones -> target -> cheerful slight tail drop!)
-    osc1.frequency.setValueAtTime(targetHz * 0.917, t);
-    osc1.frequency.exponentialRampToValueAtTime(targetHz, t + 0.032);
-    osc2.frequency.setValueAtTime(targetHz * 0.917, t);
-    osc2.frequency.exponentialRampToValueAtTime(targetHz, t + 0.032);
-    if (vDur > 0.14) {
-      const dropStart = t + vDur * 0.82;
-      osc1.frequency.setValueAtTime(targetHz, dropStart);
-      osc1.frequency.exponentialRampToValueAtTime(targetHz * (isLong ? 0.96 : 0.93), t + vDur);
-      osc2.frequency.setValueAtTime(targetHz, dropStart);
-      osc2.frequency.exponentialRampToValueAtTime(targetHz * (isLong ? 0.96 : 0.93), t + vDur);
-    }
-
-    // Group vibrato on sustained "HEEEEY!" (> 280ms)
-    if (vDur > 0.28) {
-      const lfo = ctx.createOscillator();
-      const lfoG = ctx.createGain();
-      lfo.frequency.setValueAtTime(5.2 + Math.random() * 1.0, t);
-      lfoG.gain.setValueAtTime(0.0001, t);
-      lfoG.gain.linearRampToValueAtTime(targetHz * 0.014, t + 0.14);
-      lfo.connect(lfoG);
-      lfoG.connect(osc1.frequency);
-      lfoG.connect(osc2.frequency);
-      lfo.start(t);
-      lfo.stop(t + vDur + 0.04);
-    }
-
-    const vBreath = ctx.createBufferSource();
-    vBreath.buffer = noiseBuf;
-    vBreath.loop = true;
-    const vbG = ctx.createGain();
-    vbG.gain.value = 0.085;
-    vBreath.connect(vbG);
-    vbG.connect(glottalBus);
-    osc1.connect(glottalBus);
-    osc2.connect(glottalBus);
-
-    // 3) 3-Formant Diphthong Vocal Tract ([e] -> [ɪ] for unmistakable "HEY!")
-    const sweepStart = t + Math.min(0.06, vDur * 0.18);
-    const sweepEnd = t + Math.min(vDur * 0.88, isLong ? vDur * 0.72 : vDur * 0.82);
-
-    const formants = [
-      { f0: 540 * formantScale, f1: 385 * formantScale, q: 5.5, g: 1.0 },
-      { f0: 1820 * formantScale, f1: 2340 * formantScale, q: 7.0, g: 0.68 },
-      { f0: 2780 * formantScale, f1: 2880 * formantScale, q: 8.5, g: 0.34 },
-    ];
-
-    const voiceOut = ctx.createGain();
-    voiceOut.gain.setValueAtTime(0.0001, t);
-    voiceOut.gain.linearRampToValueAtTime(0.11, t + 0.022);
-    voiceOut.gain.setValueAtTime(0.098, Math.max(t + 0.025, t + vDur - 0.042));
-    voiceOut.gain.exponentialRampToValueAtTime(0.0001, t + vDur + 0.02);
-
-    for (const fm of formants) {
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = fm.q;
-      bp.frequency.setValueAtTime(fm.f0, t);
-      bp.frequency.setValueAtTime(fm.f0, sweepStart);
-      bp.frequency.exponentialRampToValueAtTime(fm.f1, Math.max(sweepStart + 0.03, sweepEnd));
-      const fg = ctx.createGain();
-      fg.gain.value = fm.g;
-      glottalBus.connect(bp);
-      bp.connect(fg);
-      fg.connect(voiceOut);
-    }
-
-    hG.connect(voiceOut);
-
-    // Wide concert crowd stereo panning
-    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    if (pan) {
-      pan.pan.setValueAtTime(-0.65 + (v / (voiceCount - 1)) * 1.3, t);
-      voiceOut.connect(pan);
-      pan.connect(vocalBus);
-      if (reverbBus) {
-        const rs = ctx.createGain();
-        rs.gain.value = 0.28;
-        pan.connect(rs);
-        rs.connect(reverbBus);
-      }
-    } else {
-      voiceOut.connect(vocalBus);
-      if (reverbBus) voiceOut.connect(reverbBus);
-    }
-
-    hSrc.start(t);
-    hSrc.stop(t + hDur + 0.02);
-    vBreath.start(t);
-    vBreath.stop(t + vDur + 0.03);
-    osc1.start(t);
-    osc2.start(t);
-    osc1.stop(t + vDur + 0.03);
-    osc2.stop(t + vDur + 0.03);
+function getDecodedMap(ctx) {
+  let map = decodedCtxCache.get(ctx);
+  if (!map) {
+    map = new Map();
+    decodedCtxCache.set(ctx, map);
   }
+  return map;
 }
 
-// --- 8 Distinct Solo Player "Hey!" Voice Profiles (different gender, pitch & formant timbre!) ---
+async function fetchSampleBytes(url) {
+  if (rawBytesCache.has(url)) return rawBytesCache.get(url);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+  const buf = await res.arrayBuffer();
+  rawBytesCache.set(url, buf);
+  return buf;
+}
+
+export async function preloadBeatHeySamples(explicitCtx = null) {
+  const ctx = explicitCtx || audioEngine.ensureContext();
+  if (!ctx) return false;
+  const decoded = getDecodedMap(ctx);
+  const allUrls = [
+    HEY_SAMPLE_URLS.crowdShort1,
+    HEY_SAMPLE_URLS.crowdShort2,
+    HEY_SAMPLE_URLS.crowdLong,
+    ...HEY_SAMPLE_URLS.solo,
+  ];
+  if (allUrls.every((u) => decoded.has(u))) return true;
+
+  if (!preloadPromise) {
+    preloadPromise = Promise.all(
+      allUrls.map(async (url) => {
+        try {
+          const raw = await fetchSampleBytes(url);
+          if (!decoded.has(url)) {
+            const copy = raw.slice(0);
+            const audioBuf = await ctx.decodeAudioData(copy);
+            decoded.set(url, audioBuf);
+          }
+        } catch (err) {
+          console.warn('[beatAudio] sample preload failed:', url, err?.message || err);
+        }
+      })
+    ).finally(() => {
+      preloadPromise = null;
+    });
+  }
+  await preloadPromise;
+  return decoded.has(HEY_SAMPLE_URLS.crowdShort1);
+}
+
+function playDecodedHeyBuffer(ctx, buf, dest, reverbBus, startTime, durSec, { gain = 0.9, pan = 0, rate = 1.0, fadeTail = 0.08 } = {}) {
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.setValueAtTime(rate, startTime);
+
+  const g = ctx.createGain();
+  const playDur = Math.max(0.12, Math.min(buf.duration / rate, durSec + fadeTail));
+  g.gain.setValueAtTime(0.0001, startTime);
+  g.gain.linearRampToValueAtTime(gain, startTime + 0.008);
+  g.gain.setValueAtTime(gain * 0.95, Math.max(startTime + 0.015, startTime + playDur - fadeTail));
+  g.gain.exponentialRampToValueAtTime(0.0001, startTime + playDur + 0.025);
+
+  src.connect(g);
+  const panNode = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (panNode) {
+    panNode.pan.setValueAtTime(Math.max(-0.92, Math.min(0.92, pan)), startTime);
+    g.connect(panNode);
+    panNode.connect(dest);
+    if (reverbBus) {
+      const rs = ctx.createGain();
+      rs.gain.value = 0.24;
+      panNode.connect(rs);
+      rs.connect(reverbBus);
+    }
+  } else {
+    g.connect(dest);
+    if (reverbBus) g.connect(reverbBus);
+  }
+  src.start(startTime);
+  src.stop(startTime + playDur + 0.04);
+}
+
+function playAirFallback(ctx, dest, startTime, durSec, gain = 0.16) {
+  const air = ctx.createBufferSource();
+  air.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1400, startTime);
+  bp.Q.value = 1.2;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, startTime);
+  g.gain.linearRampToValueAtTime(gain, startTime + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.max(0.12, durSec));
+  air.connect(bp);
+  bp.connect(g);
+  g.connect(dest);
+  air.start(startTime);
+  air.stop(startTime + Math.max(0.15, durSec + 0.03));
+}
+
+// --- Real Human Stadium Crowd Cheering "HEY!" / "HEEEEY!" ---
+export function scheduleCrowdHey(ctx, vocalBus, reverbBus, startTime, durationSec, _rootMidi = 65, isLong = false) {
+  const decoded = getDecodedMap(ctx);
+  const url = isLong
+    ? HEY_SAMPLE_URLS.crowdLong
+    : (crowdShortToggle++ % 2 === 0 ? HEY_SAMPLE_URLS.crowdShort1 : HEY_SAMPLE_URLS.crowdShort2);
+  const buf = decoded.get(url);
+
+  if (buf) {
+    const rate = isLong
+      ? 0.98 + Math.random() * 0.04
+      : 0.97 + Math.random() * 0.07;
+    playDecodedHeyBuffer(ctx, buf, vocalBus, reverbBus, startTime, Math.max(0.22, durationSec), {
+      gain: isLong ? 0.96 : 0.92,
+      pan: 0,
+      rate,
+      fadeTail: isLong ? 0.16 : 0.11,
+    });
+    return;
+  }
+  playAirFallback(ctx, vocalBus, startTime, durationSec, 0.14);
+}
+
+// --- 8 Distinct Real Human Solo Player "Hey!" Profiles ---
 export const PLAYER_VOICE_PROFILES = [
-  { label: 'M-Baritone', pitchOffset: -7, formantScale: 0.84, bright: 1.0 },
-  { label: 'F-Soprano', pitchOffset: 12, formantScale: 1.22, bright: 1.15 },
-  { label: 'M-Tenor', pitchOffset: -2, formantScale: 0.96, bright: 1.08 },
-  { label: 'F-Alto', pitchOffset: 5, formantScale: 1.12, bright: 1.02 },
-  { label: 'M-Bass', pitchOffset: -12, formantScale: 0.78, bright: 0.95 },
-  { label: 'F-Pop', pitchOffset: 9, formantScale: 1.18, bright: 1.18 },
-  { label: 'M-Bright', pitchOffset: 2, formantScale: 1.01, bright: 1.12 },
-  { label: 'F-Sweet', pitchOffset: 15, formantScale: 1.26, bright: 1.2 },
+  { label: 'Andrew (M)', url: HEY_SAMPLE_URLS.solo[0] },
+  { label: 'Aria (F)', url: HEY_SAMPLE_URLS.solo[1] },
+  { label: 'Guy (M)', url: HEY_SAMPLE_URLS.solo[2] },
+  { label: 'Jenny (F)', url: HEY_SAMPLE_URLS.solo[3] },
+  { label: 'Ryan (M)', url: HEY_SAMPLE_URLS.solo[4] },
+  { label: 'Sonia (F)', url: HEY_SAMPLE_URLS.solo[5] },
+  { label: 'Eric (M)', url: HEY_SAMPLE_URLS.solo[6] },
+  { label: 'Ava (F)', url: HEY_SAMPLE_URLS.solo[7] },
 ];
 
 export function schedulePlayerSoloHey(
@@ -680,127 +662,27 @@ export function schedulePlayerSoloHey(
   durationSec,
   playerNumber = 1,
   panValue = 0,
-  baseRootMidi = 65,
+  _baseRootMidi = 65,
   isLong = false
 ) {
-  const dur = Math.max(0.11, durationSec);
-  const profile = PLAYER_VOICE_PROFILES[(Math.max(1, playerNumber) - 1) % PLAYER_VOICE_PROFILES.length];
-  const noiseBuf = getNoiseBuffer(ctx);
-  const targetHz = midiToHz(baseRootMidi + profile.pitchOffset);
-  const fs = profile.formantScale;
+  const decoded = getDecodedMap(ctx);
+  const idx = (Math.max(1, playerNumber) - 1) % HEY_SAMPLE_URLS.solo.length;
+  const buf = decoded.get(HEY_SAMPLE_URLS.solo[idx]) || decoded.get(HEY_SAMPLE_URLS.crowdShort1);
 
-  // Breath "[h]" attack
-  const hDur = isLong ? 0.048 : 0.03;
-  const hSrc = ctx.createBufferSource();
-  hSrc.buffer = noiseBuf;
-  const hBp = ctx.createBiquadFilter();
-  hBp.type = 'bandpass';
-  hBp.frequency.setValueAtTime(1850 * fs, startTime);
-  hBp.Q.value = 1.6;
-  const hG = ctx.createGain();
-  hG.gain.setValueAtTime(0.0001, startTime);
-  hG.gain.linearRampToValueAtTime(0.09, startTime + 0.008);
-  hG.gain.exponentialRampToValueAtTime(0.0001, startTime + hDur);
-  hSrc.connect(hBp);
-  hBp.connect(hG);
-
-  // Expressive solo glottal source
-  const glottalBus = ctx.createGain();
-  const o1 = ctx.createOscillator();
-  const o2 = ctx.createOscillator();
-  o1.type = 'sawtooth';
-  o2.type = 'triangle';
-  o1.frequency.setValueAtTime(targetHz * 0.90, startTime);
-  o1.frequency.exponentialRampToValueAtTime(targetHz, startTime + 0.035);
-  o2.frequency.setValueAtTime(targetHz * 0.90, startTime);
-  o2.frequency.exponentialRampToValueAtTime(targetHz, startTime + 0.035);
-
-  if (dur > 0.14) {
-    const dropAt = startTime + dur * 0.8;
-    o1.frequency.setValueAtTime(targetHz, dropAt);
-    o1.frequency.exponentialRampToValueAtTime(targetHz * (isLong ? 0.955 : 0.92), startTime + dur);
-    o2.frequency.setValueAtTime(targetHz, dropAt);
-    o2.frequency.exponentialRampToValueAtTime(targetHz * (isLong ? 0.955 : 0.92), startTime + dur);
+  if (buf) {
+    playDecodedHeyBuffer(ctx, buf, vocalBus, reverbBus, startTime, Math.max(0.18, durationSec), {
+      gain: isLong ? 0.85 : 0.8,
+      pan: panValue,
+      rate: isLong ? 0.86 : 0.99 + ((idx % 3) - 1) * 0.02,
+      fadeTail: isLong ? 0.14 : 0.09,
+    });
+    return;
   }
-  if (dur > 0.25) {
-    const lfo = ctx.createOscillator();
-    const lfoG = ctx.createGain();
-    lfo.frequency.setValueAtTime(5.6 + ((playerNumber % 3) * 0.45), startTime);
-    lfoG.gain.setValueAtTime(0.0001, startTime);
-    lfoG.gain.linearRampToValueAtTime(targetHz * 0.017, startTime + 0.12);
-    lfo.connect(lfoG);
-    lfoG.connect(o1.frequency);
-    lfoG.connect(o2.frequency);
-    lfo.start(startTime);
-    lfo.stop(startTime + dur + 0.04);
-  }
-
-  const vBreath = ctx.createBufferSource();
-  vBreath.buffer = noiseBuf;
-  vBreath.loop = true;
-  const vbG = ctx.createGain();
-  vbG.gain.value = 0.07;
-  vBreath.connect(vbG);
-  vbG.connect(glottalBus);
-  o1.connect(glottalBus);
-  o2.connect(glottalBus);
-
-  // Clear solo [e] -> [ɪ] diphthong formants
-  const sweepStart = startTime + Math.min(0.055, dur * 0.18);
-  const sweepEnd = startTime + Math.min(dur * 0.9, isLong ? dur * 0.72 : dur * 0.82);
-  const voiceOut = ctx.createGain();
-  voiceOut.gain.setValueAtTime(0.0001, startTime);
-  voiceOut.gain.linearRampToValueAtTime(0.28, startTime + 0.02);
-  voiceOut.gain.setValueAtTime(0.25, Math.max(startTime + 0.024, startTime + dur - 0.04));
-  voiceOut.gain.exponentialRampToValueAtTime(0.0001, startTime + dur + 0.025);
-
-  [
-    { f0: 540 * fs, f1: 380 * fs, q: 5.0, g: 1.0 },
-    { f0: 1840 * fs, f1: 2360 * fs, q: 6.8, g: 0.72 * profile.bright },
-    { f0: 2790 * fs, f1: 2900 * fs, q: 8.2, g: 0.36 * profile.bright },
-  ].forEach((fm) => {
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = fm.q;
-    bp.frequency.setValueAtTime(fm.f0, startTime);
-    bp.frequency.setValueAtTime(fm.f0, sweepStart);
-    bp.frequency.exponentialRampToValueAtTime(fm.f1, Math.max(sweepStart + 0.028, sweepEnd));
-    const fg = ctx.createGain();
-    fg.gain.value = fm.g;
-    glottalBus.connect(bp);
-    bp.connect(fg);
-    fg.connect(voiceOut);
-  });
-  hG.connect(voiceOut);
-
-  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  if (pan) {
-    pan.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, panValue)), startTime);
-    voiceOut.connect(pan);
-    pan.connect(vocalBus);
-    if (reverbBus) {
-      const rs = ctx.createGain();
-      rs.gain.value = 0.24;
-      pan.connect(rs);
-      rs.connect(reverbBus);
-    }
-  } else {
-    voiceOut.connect(vocalBus);
-    if (reverbBus) voiceOut.connect(reverbBus);
-  }
-
-  hSrc.start(startTime);
-  hSrc.stop(startTime + hDur + 0.02);
-  vBreath.start(startTime);
-  vBreath.stop(startTime + dur + 0.04);
-  o1.start(startTime);
-  o2.start(startTime);
-  o1.stop(startTime + dur + 0.04);
-  o2.stop(startTime + dur + 0.04);
+  playAirFallback(ctx, vocalBus, startTime, durationSec, 0.1);
 }
 
 /**
- * Sample-accurate 7.0s K-Pop Base Music + optional 12-Voice Crowd Cheering "Hey!" + per-player solo voices!
+ * Sample-accurate 5.0s K-Pop Base Music + real human crowd cheering "Hey!" + per-player solo voices!
  * Connects through mastering compressor & stereo stadium reverb straight to `audioEngine.masterGain`.
  */
 export class BeatPlaybackSession {

@@ -42,7 +42,7 @@ export function BeatGameController({
   // Reset cleanly on each new round & anchor monotonic timer at tap start!
   useEffect(() => {
     const key = `${roomState?.code}_beat_${round}_${phase}`;
-    if (phase === 'intro' || phase === 'listen' || phase === 'ready') {
+    if (phase === 'intro' || phase === 'listen' || phase === 'listen_gap' || phase === 'ready') {
       if (lastRoundKeyRef.current !== `${roomState?.code}_beat_${round}_reset`) {
         lastRoundKeyRef.current = `${roomState?.code}_beat_${round}_reset`;
         eventsRef.current = [];
@@ -72,7 +72,7 @@ export function BeatGameController({
     submittedRef.current = true;
     setSubmitted(true);
     setPressedCount(0);
-    // Close any still-held note cleanly at 7000ms
+    // Close any still-held note cleanly at 5000ms
     const list = eventsRef.current;
     for (const idx of activeNotesRef.current.values()) {
       if (list[idx] && list[idx].endMs === null) {
@@ -88,7 +88,7 @@ export function BeatGameController({
     socket.emit('beat:submit', { events: clean });
   };
 
-  // Auto-submit silently when the 7.0s tap window ends
+  // Auto-submit silently when the 5.0s tap window ends
   useEffect(() => {
     if (phase !== 'tap' || !game?.phaseEndsAt) return;
     const remMs = Math.max(0, game.phaseEndsAt - (Date.now() + clockOffsetMs));
@@ -236,13 +236,19 @@ export function BeatGameController({
     );
   }
 
-  // --- Phase 2 & 3: Intro / Listen ---
-  if (phase === 'intro' || phase === 'listen') {
+  // --- Phase 2 & 3: Intro / Listen (Example 1 & 2) / Gap ---
+  if (phase === 'intro' || phase === 'listen' || phase === 'listen_gap') {
+    const passNum = game?.listenPass || 1;
     return (
       <div className="cg-ctrl">
         <div className="cg-ctrl-card">
-          <span className="cg-ctrl-round">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <div className="cg-ctrl-card-title" style={{ fontSize: '1.5rem' }}>{t('beatListenTvTitle')}</div>
+          <span className="cg-ctrl-round">
+            {t('roundLabel', { n: round, total: totalRounds })}
+            {phase === 'listen' ? ` • ${t('beatExamplePass', { n: passNum })}` : ''}
+          </span>
+          <div className="cg-ctrl-card-title" style={{ fontSize: '1.5rem' }}>
+            {phase === 'listen_gap' ? t('beatOneMoreTime') : t('beatListenTvTitle')}
+          </div>
           <p className="cg-ctrl-card-sub">{t('beatListenTvSub')}</p>
           <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F', marginTop: 8 }}>
             {lang === 'ko' ? game?.grooveKoName : game?.grooveName}
@@ -274,9 +280,9 @@ export function BeatGameController({
     );
   }
 
-  // --- Phase 5: Giant 100% SILENT Tap & Hold Pad (7.0s) ---
+  // --- Phase 5: Giant 100% SILENT Tap & Hold Pad (5.0s) ---
   if (phase === 'tap') {
-    const remSec = game?.phaseEndsAt ? Math.max(0, Math.ceil((game.phaseEndsAt - nowMs) / 1000)) : 7;
+    const remSec = game?.phaseEndsAt ? Math.max(0, Math.ceil((game.phaseEndsAt - nowMs) / 1000)) : 5;
     if (submitted) {
       return (
         <div className="cg-ctrl">

@@ -90,12 +90,15 @@ export const PRECISION_GAMES = [
   {
     id: 'time',
     category: 'precision',
-    playable: false,
+    playable: true,
+    rounds: 2,
     accent: '#7AC79B',
     enName: "Time's Up... Maybe",
     koName: '대충 5초 됐겠지',
     enSense: 'Time Sensitivity',
     koSense: '시간 감각',
+    enDesc: 'Stopwatch fades to pitch black — hear the stop beep & type the exact time!',
+    koDesc: '스톱워치가 까맣게 사라져요! 멈춤 삐 소리까지 몇 초인지 맞춰보세요!',
   },
 ];
 

@@ -10,6 +10,7 @@ import { ColorGameController } from '../games/color/ColorGameController.jsx';
 import { ShapeGameController } from '../games/shape/ShapeGameController.jsx';
 import { AngleGameController } from '../games/angle/AngleGameController.jsx';
 import { BeatGameController } from '../games/beat/BeatGameController.jsx';
+import { TimeGameController } from '../games/time/TimeGameController.jsx';
 
 const SESSION_KEY = 'ilo_ocio_sessions_v1';
 const TAB_SESSION_KEY = 'ilo_ocio_tab_session_v1';
@@ -773,7 +774,7 @@ export function ControllerScreen({ t, lang }) {
 
               {isCrown && (
                 <div className="ctrl-hud-actions">
-                  {['game:color', 'game:shape', 'game:angle', 'game:beat'].includes(activeScreen) && (
+                  {['game:color', 'game:shape', 'game:angle', 'game:beat', 'game:time'].includes(activeScreen) && (
                     <button
                       type="button"
                       id="ctrl-midgame-hub-btn"
@@ -856,6 +857,15 @@ export function ControllerScreen({ t, lang }) {
                 clockOffsetMs={clockOffsetRef.current}
                 t={t}
                 lang={lang}
+              />
+            ) : activeScreen === 'game:time' ? (
+              <TimeGameController
+                socket={socketRef.current}
+                roomState={roomState}
+                joinedPlayer={joinedPlayer}
+                isCrown={isCrown}
+                clockOffsetMs={clockOffsetRef.current}
+                t={t}
               />
             ) : (
               <>

@@ -53,14 +53,14 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   const splashScale = phase === 'countdown' ? easeOutBack(enterP) : 1;
   const wobble = phase === 'countdown' ? Math.sin(phaseSec * 14) * (1 - enterP) * 0.14 : Math.sin(nowSec * 2.2) * 0.014;
   const cx = VERTEX_X;
-  const cy = VERTEX_Y - 82;
+  const cy = VERTEX_Y - 108;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(cx, cy + slideY);
   ctx.scale(splashScale * (1 + wobble), splashScale * stretchY * (1 - wobble * 0.55));
 
-  // Build organic multi-lobe viscous splash path with gravity-pulled tendrils
+  // Build enlarged organic multi-lobe viscous splash path covering ~70-75% of rays while preserving outer tips
   const lobes = 22;
   const pts = [];
   const dripPhase = phase === 'show' ? Math.min(1, phaseSec / 5) : phase === 'pick' ? 1 : 0;
@@ -68,12 +68,19 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
     const a = (i / lobes) * Math.PI * 2;
     const isBottom = Math.sin(a) > 0.28;
     const isTendril = i % 3 === 1;
-    const baseR = 238 + (rng() - 0.42) * 95 + (isTendril ? 42 : -14) + (isBottom ? 34 : 0);
-    const dripAdd = isBottom && i % 2 === 0 ? (34 + rng() * 88) * dripPhase : 0;
-    pts.push({
-      x: Math.cos(a) * (baseR * 1.22),
-      y: Math.sin(a) * (baseR * 0.96) + dripAdd,
-    });
+    const baseR = 304 + (rng() - 0.42) * 84 + (isTendril ? 38 : -10) + (isBottom ? 26 : 0);
+    let px = Math.cos(a) * (baseR * 1.24);
+    let py = Math.sin(a) * (baseR * 1.03) + (isBottom && i % 2 === 0 ? (34 + rng() * 76) * dripPhase : 0);
+    // Clamp upper/side reach from true vertex so outer ray tips remain visible!
+    if (py < 180) {
+      const distV = Math.hypot(px, py - 108);
+      if (distV > 438) {
+        const s = 438 / distV;
+        px *= s;
+        py = 108 + (py - 108) * s;
+      }
+    }
+    pts.push({ x: px, y: py });
   }
 
   const traceBlob = () => {
@@ -100,7 +107,7 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   ctx.shadowOffsetX = 4;
   ctx.shadowOffsetY = 22;
 
-  const grad = ctx.createRadialGradient(-88, -102, 22, 10, 32, 355);
+  const grad = ctx.createRadialGradient(-112, -128, 28, 12, 38, 430);
   grad.addColorStop(0, pal.rim);
   grad.addColorStop(0.22, pal.light);
   grad.addColorStop(0.66, pal.mid);
@@ -116,39 +123,39 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   ctx.clip();
 
   // Translucent inner core glow simulating light bending through thick gelatin
-  const coreG = ctx.createRadialGradient(28, 72, 18, 0, 20, 260);
+  const coreG = ctx.createRadialGradient(34, 88, 22, 0, 24, 330);
   coreG.addColorStop(0, pal.sub);
   coreG.addColorStop(0.5, 'rgba(255,255,255,0.06)');
   coreG.addColorStop(1, 'rgba(0,0,0,0.28)');
   ctx.globalAlpha = alpha * 0.45;
   ctx.fillStyle = coreG;
-  ctx.fillRect(-460, -460, 920, 960);
+  ctx.fillRect(-560, -560, 1120, 1160);
   ctx.globalAlpha = alpha;
 
   // Inner bevel wet rim
-  const rimGrad = ctx.createRadialGradient(26, 118, 120, 0, 0, 355);
+  const rimGrad = ctx.createRadialGradient(32, 140, 155, 0, 0, 445);
   rimGrad.addColorStop(0, 'rgba(255,255,255,0)');
   rimGrad.addColorStop(0.84, 'rgba(255,255,255,0.08)');
   rimGrad.addColorStop(1, 'rgba(255,255,255,0.46)');
   ctx.fillStyle = rimGrad;
-  ctx.fillRect(-460, -460, 920, 960);
+  ctx.fillRect(-560, -560, 1120, 1160);
 
   // Subtle internal refraction folds
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 12;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(-18, 45, 195, Math.PI * 0.16, Math.PI * 0.46);
+  ctx.arc(-22, 54, 248, Math.PI * 0.16, Math.PI * 0.46);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(38, 12, 165, Math.PI * 0.56, Math.PI * 0.85);
+  ctx.arc(44, 16, 212, Math.PI * 0.56, Math.PI * 0.85);
   ctx.stroke();
 
   // Trapped micro air bubbles with crisp crescent catchlights
-  for (let b = 0; b < 18; b++) {
-    const bx = (rng() - 0.5) * 410;
-    const by = (rng() - 0.5) * 310 + 18;
-    const br = 4 + rng() * 14;
+  for (let b = 0; b < 22; b++) {
+    const bx = (rng() - 0.5) * 520;
+    const by = (rng() - 0.5) * 390 + 18;
+    const br = 5 + rng() * 16;
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
@@ -164,17 +171,17 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
 
   // Glossy curved studio softbox reflections
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-  ctx.lineWidth = 20;
+  ctx.lineWidth = 24;
   ctx.beginPath();
-  ctx.arc(-52, -52, 168, Math.PI * 1.07, Math.PI * 1.44);
+  ctx.arc(-62, -64, 212, Math.PI * 1.07, Math.PI * 1.44);
   ctx.stroke();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
-  ctx.lineWidth = 9;
+  ctx.lineWidth = 11;
   ctx.beginPath();
-  ctx.arc(62, -26, 178, Math.PI * 1.66, Math.PI * 1.88);
+  ctx.arc(74, -32, 224, Math.PI * 1.66, Math.PI * 1.88);
   ctx.stroke();
   ctx.beginPath();
-  ctx.ellipse(-122, -120, 32, 16, -0.58, 0, Math.PI * 2);
+  ctx.ellipse(-152, -148, 40, 20, -0.58, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
   ctx.fill();
   ctx.restore();
@@ -182,9 +189,9 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   // Outer flying droplets & glistening wet splatter beads
   for (let d = 0; d < 22; d++) {
     const a = rng() * Math.PI * 2;
-    const dist = 285 + rng() * 175;
-    const r = 5 + rng() * 17;
-    const dx = Math.cos(a) * dist * 1.18;
+    const dist = 345 + rng() * 145;
+    const r = 5 + rng() * 16;
+    const dx = Math.cos(a) * dist * 1.15;
     const dy = Math.sin(a) * dist * 0.86 + (phase === 'show' && Math.sin(a) > 0 ? phaseSec * 14 : 0);
     ctx.save();
     ctx.shadowColor = 'rgba(15,23,42,0.24)';
@@ -214,8 +221,8 @@ function drawGoo(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
     eyeScaleY = 0.08 + Math.abs((blinkCycle - 1.95) / 0.05) * 0.92;
   }
   const eyes = [
-    { x: -56, y: -12, r: 22 },
-    { x: 52, y: -24, r: 22 },
+    { x: -68, y: -14, r: 26 },
+    { x: 64, y: -28, r: 26 },
   ];
   for (const e of eyes) {
     ctx.save();
@@ -253,35 +260,44 @@ function drawSculptedHuman(ctx, ep, bow, armWave, phoneGlow, nowSec, scoopArm) {
   const waveL = Math.sin(nowSec * 14) * 38;
   const waveR = Math.cos(nowSec * 13) * 38;
   const isWaving = Math.abs(armWave) > 0.15;
-  const scaleEp = ep === 'kid_balloon' ? 0.92 : ep === 'grandpa_hat' ? 1.06 : ep === 'auntie_umbrella' ? 1.08 : 1.09;
+  const scaleEp = ep === 'kid_balloon' ? 1.16 : ep === 'grandpa_hat' ? 1.32 : ep === 'auntie_umbrella' ? 1.35 : 1.36;
 
   ctx.scale(scaleEp, scaleEp);
 
   // Realistic tapered trousers / skirt base anchored below bottom frame
   if (ep === 'auntie_umbrella') {
     ctx.beginPath();
-    ctx.moveTo(-104, -220);
-    ctx.quadraticCurveTo(-136, -90, -158, 35);
-    ctx.lineTo(158, 35);
-    ctx.quadraticCurveTo(136, -90, 104, -220);
+    ctx.moveTo(-116, -220);
+    ctx.quadraticCurveTo(-150, -90, -172, 35);
+    ctx.lineTo(172, 35);
+    ctx.quadraticCurveTo(150, -90, 116, -220);
     ctx.closePath();
     ctx.fill();
   } else {
     const stride = Math.sin(nowSec * 10) * 6;
     ctx.beginPath();
-    ctx.moveTo(-98, -245);
+    ctx.moveTo(-108, -245);
     ctx.lineTo(-10, -245);
     ctx.lineTo(-22, 35);
-    ctx.lineTo(-88 + stride * 0.3, 35);
-    ctx.quadraticCurveTo(-108, -95, -98, -245);
+    ctx.lineTo(-96 + stride * 0.3, 35);
+    ctx.quadraticCurveTo(-118, -95, -108, -245);
     ctx.closePath();
     ctx.fill();
 
     ctx.beginPath();
     ctx.moveTo(8, -245);
-    ctx.lineTo(96, -245);
-    ctx.quadraticCurveTo(108, -95, 88 - stride * 0.3, 35);
+    ctx.lineTo(106, -245);
+    ctx.quadraticCurveTo(118, -95, 96 - stride * 0.3, 35);
     ctx.lineTo(22, 35);
+    ctx.closePath();
+    ctx.fill();
+
+    // Smooth pelvis / coat-hem bridge joining both upper thighs so the angle vertex never peeks through!
+    ctx.beginPath();
+    ctx.moveTo(-108, -252);
+    ctx.lineTo(108, -252);
+    ctx.lineTo(104, -148);
+    ctx.quadraticCurveTo(0, -134, -104, -148);
     ctx.closePath();
     ctx.fill();
   }
@@ -291,14 +307,14 @@ function drawSculptedHuman(ctx, ep, bow, armWave, phoneGlow, nowSec, scoopArm) {
   ctx.translate(0, -225);
   ctx.rotate(bow * 0.24);
 
-  // Anatomical sculpted torso: sloped shoulders, natural waist taper, organic coat drape
+  // Anatomical sculpted torso: wider shoulders covering inner ~70% of angle while leaving tips outside!
   ctx.beginPath();
-  ctx.moveTo(-92, 12);
-  ctx.bezierCurveTo(-106, -68, -118, -158, -124, -228);
-  ctx.bezierCurveTo(-124, -264, -76, -284, -36, -296);
-  ctx.lineTo(36, -296);
-  ctx.bezierCurveTo(76, -284, 124, -264, 124, -228);
-  ctx.bezierCurveTo(118, -158, 106, -68, 92, 12);
+  ctx.moveTo(-104, 12);
+  ctx.bezierCurveTo(-118, -68, -132, -158, -142, -228);
+  ctx.bezierCurveTo(-142, -264, -84, -284, -38, -296);
+  ctx.lineTo(38, -296);
+  ctx.bezierCurveTo(84, -284, 142, -264, 142, -228);
+  ctx.bezierCurveTo(132, -158, 118, -68, 104, 12);
   ctx.closePath();
   ctx.fill();
 
@@ -707,13 +723,13 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   const bRad = typeof event.bRad === 'number' ? event.bRad : 0;
   const tRad = typeof event.tRad === 'number' ? event.tRad : -Math.PI * 0.38;
   const midRad = typeof event.damageBisectorRad === 'number' ? event.damageBisectorRad : (bRad + tRad) * 0.5;
-  const maxR = RAY_LEN * 0.6;
+  const maxR = RAY_LEN * 0.74;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(glitchShift, 0);
 
-  // Build organic jagged shatter polygon aligned along the two rays (leaving outer ~38% tips CRISP!)
+  // Build enlarged organic jagged shatter polygon aligned along the two rays (leaving outer ~26% tips CRISP!)
   const traceJagged = (scaleR = 1) => {
     const sRng = seededRand((event.seed || 999) + 17);
     const pts = [];
@@ -721,8 +737,8 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       const align = Math.max(0, Math.cos(a - bRad), Math.cos(a - tRad), Math.cos(a - midRad));
-      const spike = i % 3 === 0 ? 1.12 : i % 2 === 0 ? 0.82 : 0.96;
-      const r = Math.min(maxR, (175 + align * 155 + (sRng() - 0.35) * 65) * spike) * scaleR;
+      const spike = i % 3 === 0 ? 1.1 : i % 2 === 0 ? 0.85 : 0.98;
+      const r = Math.min(maxR, (232 + align * 192 + (sRng() - 0.35) * 62) * spike) * scaleR;
       pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
     }
     ctx.beginPath();
@@ -732,10 +748,10 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
 
   // Soft green/magenta backlight bleed clipped to jagged fracture polygon (zero round halo!)
   ctx.save();
-  traceJagged(1.06);
+  traceJagged(1.04);
   ctx.clip();
-  const bleed = ctx.createRadialGradient(cx, cy, 24, cx, cy, maxR * 1.04);
-  bleed.addColorStop(0, 'rgba(0, 0, 0, 0.92)');
+  const bleed = ctx.createRadialGradient(cx, cy, 32, cx, cy, maxR * 1.04);
+  bleed.addColorStop(0, 'rgba(0, 0, 0, 0.94)');
   bleed.addColorStop(0.55, `rgba(16, 185, 129, ${0.42 * flicker})`);
   bleed.addColorStop(0.8, `rgba(217, 70, 239, ${0.24 * flicker})`);
   bleed.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -746,13 +762,13 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   // Sharp vertical torn gate-driver dead-pixel columns rising cleanly from cracked area (classic smashed TV!)
   const stripeColors = ['#00FF6A', '#22D3EE', '#D946EF', '#10B981', '#020617', '#FFFFFF', '#4ADE80', '#38BDF8'];
   ctx.save();
-  for (let i = 0; i < 42; i++) {
-    const colW = 2 + Math.floor(rng() * 11);
-    const x = cx + (rng() - 0.5) * 520;
+  for (let i = 0; i < 52; i++) {
+    const colW = 2 + Math.floor(rng() * 12);
+    const x = cx + (rng() - 0.5) * 680;
     const distX = Math.abs(x - cx);
-    if (distX > 250) continue;
-    const upLen = Math.max(90, (315 - distX * 0.72) * (0.65 + rng() * 0.55));
-    const downLen = Math.min(ANGLE_STAGE_H - cy - 10, 120 + rng() * 110);
+    if (distX > 335) continue;
+    const upLen = Math.max(120, (410 - distX * 0.72) * (0.68 + rng() * 0.46));
+    const downLen = Math.min(ANGLE_STAGE_H - cy - 8, 150 + rng() * 110);
     const col = stripeColors[Math.floor(rng() * stripeColors.length)];
     ctx.fillStyle = col;
     ctx.globalAlpha = alpha * (0.34 + rng() * 0.58) * flicker;
@@ -762,12 +778,12 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
 
   // Jagged stepped rectangular dead-LCD corrupted blocks around vertex
   ctx.save();
-  for (let i = 0; i < 24; i++) {
-    const bw = 18 + rng() * 76;
-    const bh = 8 + rng() * 26;
-    const bx = cx + (rng() - 0.5) * 400 - bw * 0.5;
-    const by = cy + (rng() - 0.5) * 320 - bh * 0.5;
-    if (Math.hypot(bx + bw / 2 - cx, by + bh / 2 - cy) > maxR * 0.85) continue;
+  for (let i = 0; i < 28; i++) {
+    const bw = 22 + rng() * 88;
+    const bh = 10 + rng() * 32;
+    const bx = cx + (rng() - 0.5) * 520 - bw * 0.5;
+    const by = cy + (rng() - 0.5) * 410 - bh * 0.5;
+    if (Math.hypot(bx + bw / 2 - cx, by + bh / 2 - cy) > maxR * 0.88) continue;
     ctx.fillStyle = stripeColors[Math.floor(rng() * stripeColors.length)];
     ctx.globalAlpha = alpha * (0.55 + rng() * 0.42);
     ctx.fillRect(bx, by, bw, bh);
@@ -779,11 +795,11 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   traceJagged(0.95);
   ctx.clip();
 
-  for (let x = cx - 340; x < cx + 340; x += 3) {
+  for (let x = cx - 440; x < cx + 440; x += 3) {
     const c = stripeColors[Math.floor(rng() * stripeColors.length)];
     ctx.fillStyle = c;
     ctx.globalAlpha = alpha * (0.32 + rng() * 0.48) * flicker;
-    ctx.fillRect(x, cy - 330, 2, 660);
+    ctx.fillRect(x, cy - 420, 2, 840);
   }
 
   // Deep organic leaking black LCD liquid crystal pool
@@ -792,14 +808,14 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
   ctx.beginPath();
   for (let i = 0; i < inkPts; i++) {
     const a = (i / inkPts) * Math.PI * 2;
-    const r = 132 + (rng() - 0.4) * 58 + (Math.cos(a - midRad) > 0 ? 48 : 0);
+    const r = Math.min(410, 180 + (rng() - 0.4) * 54 + (Math.cos(a - midRad) > 0 ? 52 : 0));
     const px = cx + Math.cos(a) * r;
     const py = cy + Math.sin(a) * r;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
-  const inkG = ctx.createRadialGradient(cx, cy, 14, cx, cy, 200);
+  const inkG = ctx.createRadialGradient(cx, cy, 18, cx, cy, 270);
   inkG.addColorStop(0, '#000000');
   inkG.addColorStop(0.76, '#020617');
   inkG.addColorStop(0.92, 'rgba(16, 185, 129, 0.9)');
@@ -809,8 +825,8 @@ function drawBrokenLcd(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
 
   // Subtle horizontal LCD scanlines
   ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  for (let y = cy - 340; y < cy + 340; y += 5) {
-    ctx.fillRect(cx - 350, y, 700, 1.5);
+  for (let y = cy - 430; y < cy + 430; y += 5) {
+    ctx.fillRect(cx - 440, y, 880, 1.5);
   }
   ctx.restore();
 
@@ -877,7 +893,8 @@ function drawCat(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) {
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(VERTEX_X + xOff, VERTEX_Y + 215 + yOff);
+  ctx.translate(VERTEX_X + xOff, VERTEX_Y + 245 + yOff);
+  ctx.scale(1.34, 1.34);
 
   // Soft studio contact shadow underneath paws
   ctx.save();
@@ -1071,19 +1088,19 @@ function drawStickyNote(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) 
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(VERTEX_X + offX, VERTEX_Y - 72 + offY);
+  ctx.translate(VERTEX_X + offX, VERTEX_Y - 122 + offY);
   ctx.rotate(rot);
   ctx.scale(scale, scale);
 
-  const w = 446;
-  const h = 426;
+  const w = 620;
+  const h = 556;
 
   // Curled realistic paper drop shadow
   ctx.save();
   ctx.shadowColor = 'rgba(15, 23, 42, 0.38)';
-  ctx.shadowBlur = 32;
-  ctx.shadowOffsetX = 14;
-  ctx.shadowOffsetY = 24;
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetX = 16;
+  ctx.shadowOffsetY = 26;
 
   const pg = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
   pg.addColorStop(0, '#FFFBEB');
@@ -1093,8 +1110,8 @@ function drawStickyNote(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) 
   ctx.beginPath();
   ctx.moveTo(-w / 2, -h / 2);
   ctx.lineTo(w / 2, -h / 2);
-  ctx.lineTo(w / 2, h / 2 - 48);
-  ctx.quadraticCurveTo(w / 2 - 26, h / 2 - 8, w / 2 - 64, h / 2 + 8);
+  ctx.lineTo(w / 2, h / 2 - 58);
+  ctx.quadraticCurveTo(w / 2 - 32, h / 2 - 10, w / 2 - 80, h / 2 + 10);
   ctx.lineTo(-w / 2, h / 2);
   ctx.closePath();
   ctx.fill();
@@ -1102,70 +1119,70 @@ function drawStickyNote(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) 
 
   // Top adhesive band shading + translucent matte Scotch tape strip
   ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
-  ctx.fillRect(-w / 2, -h / 2, w, 62);
+  ctx.fillRect(-w / 2, -h / 2, w, 78);
   ctx.save();
-  ctx.translate(0, -h / 2 - 4);
+  ctx.translate(0, -h / 2 - 6);
   ctx.rotate(0.045);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.54)';
   ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(-78, -24, 156, 48);
-  ctx.strokeRect(-78, -24, 156, 48);
+  ctx.lineWidth = 2;
+  ctx.fillRect(-105, -31, 210, 62);
+  ctx.strokeRect(-105, -31, 210, 62);
   ctx.restore();
 
   // Curled bottom-right dog-ear corner shadow
-  const cg = ctx.createLinearGradient(w / 2 - 90, h / 2 - 75, w / 2, h / 2);
+  const cg = ctx.createLinearGradient(w / 2 - 115, h / 2 - 96, w / 2, h / 2);
   cg.addColorStop(0, 'rgba(255,255,255,0)');
   cg.addColorStop(1, tone.fold);
   ctx.fillStyle = cg;
   ctx.beginPath();
-  ctx.moveTo(w / 2 - 90, h / 2);
-  ctx.lineTo(w / 2, h / 2 - 72);
-  ctx.lineTo(w / 2, h / 2 - 48);
-  ctx.quadraticCurveTo(w / 2 - 26, h / 2 - 8, w / 2 - 64, h / 2 + 8);
+  ctx.moveTo(w / 2 - 115, h / 2);
+  ctx.lineTo(w / 2, h / 2 - 92);
+  ctx.lineTo(w / 2, h / 2 - 58);
+  ctx.quadraticCurveTo(w / 2 - 32, h / 2 - 10, w / 2 - 80, h / 2 + 10);
   ctx.closePath();
   ctx.fill();
 
   // Coffee mug stain ring + subtle paper grain specks
   ctx.strokeStyle = 'rgba(120, 53, 15, 0.16)';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 8;
   ctx.beginPath();
-  ctx.arc(98, 92, 68, 0, Math.PI * 2);
+  ctx.arc(135, 118, 92, 0, Math.PI * 2);
   ctx.stroke();
 
   const grng = seededRand(event.seed || 515);
   ctx.fillStyle = 'rgba(120, 53, 15, 0.08)';
-  for (let i = 0; i < 65; i++) {
-    ctx.fillRect((grng() - 0.5) * (w - 30), (grng() - 0.5) * (h - 30), 2, 2);
+  for (let i = 0; i < 85; i++) {
+    ctx.fillRect((grng() - 0.5) * (w - 38), (grng() - 0.5) * (h - 38), 2.5, 2.5);
   }
 
   // Clean non-overlapping scribbles tucked beneath "OOPS!"
   ctx.strokeStyle = tone.ink;
   ctx.globalAlpha = alpha * 0.45;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-142, 68);
-  ctx.lineTo(66, 62);
-  ctx.moveTo(-142, 108);
-  ctx.lineTo(18, 104);
+  ctx.moveTo(-195, 92);
+  ctx.lineTo(90, 84);
+  ctx.moveTo(-195, 142);
+  ctx.lineTo(28, 136);
   ctx.stroke();
   ctx.globalAlpha = alpha;
 
   // Bold handwritten "OOPS!" marker stamp
   ctx.fillStyle = tone.ink;
-  ctx.font = '900 108px sans-serif';
+  ctx.font = '900 142px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('OOPS!', 0, -26);
+  ctx.fillText('OOPS!', 0, -32);
 
   ctx.restore();
 
   // Always-visible buzzing fly with fluttering translucent wings & motion loop!
   if (phase === 'show') {
     const tFly = nowSec + (phaseSec || 0);
-    const fx = VERTEX_X + 215 + Math.sin(tFly * 3.4) * 110;
-    const fy = VERTEX_Y - 195 + Math.cos(tFly * 4.8) * 95;
+    const fx = VERTEX_X + 310 + Math.sin(tFly * 3.4) * 110;
+    const fy = VERTEX_Y - 255 + Math.cos(tFly * 4.8) * 95;
 
     ctx.save();
     // Faint flight path dashes
@@ -1173,7 +1190,7 @@ function drawStickyNote(ctx, event, phase, phaseSec, totalCountdownSec, nowSec) 
     ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 8]);
     ctx.beginPath();
-    ctx.arc(VERTEX_X + 215, VERTEX_Y - 195, 98, tFly * 2 - 1.4, tFly * 2 - 0.25);
+    ctx.arc(VERTEX_X + 310, VERTEX_Y - 255, 98, tFly * 2 - 1.4, tFly * 2 - 0.25);
     ctx.stroke();
     ctx.setLineDash([]);
 

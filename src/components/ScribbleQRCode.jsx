@@ -131,7 +131,7 @@ export function buildArtQrData(value) {
   const strokes = []; // { d, sw }
   const fills = [];   // { d }
 
-  // 1. Hand-drawn 2x2 dark squares -> playful mini crowns, star-bursts, coils, or rounded sticker frames!
+  // 1. Hand-drawn 2x2 dark squares -> 8 playful black-marker doodles (all 4 module centers remain solidly black!)
   let quadIdx = 0;
   for (let r = 0; r < size - 1; r++) {
     for (let c = 0; c < size - 1; c++) {
@@ -148,31 +148,87 @@ export function buildArtQrData(value) {
 
         const cx = c + 1.0;
         const cy = r + 1.0;
-        const pick = (quadIdx++ + Math.floor(rng() * 4)) % 4;
+        const pick = (quadIdx++ + Math.floor(rng() * 8)) % 8;
 
         if (pick === 0) {
-          // Mini sketchbook crown solidly covering all 4 module centers!
+          // Mini sketchbook crown
           fills.push({
             d: [
-              `M ${(cx - 0.86).toFixed(2)} ${(cy + 0.84).toFixed(2)}`,
-              `L ${(cx - 0.88).toFixed(2)} ${(cy - 0.78).toFixed(2)}`,
-              `L ${(cx - 0.30).toFixed(2)} ${(cy - 0.22).toFixed(2)}`,
-              `L ${cx.toFixed(2)} ${(cy - 0.86).toFixed(2)}`,
-              `L ${(cx + 0.30).toFixed(2)} ${(cy - 0.22).toFixed(2)}`,
-              `L ${(cx + 0.88).toFixed(2)} ${(cy - 0.78).toFixed(2)}`,
-              `L ${(cx + 0.86).toFixed(2)} ${(cy + 0.84).toFixed(2)} Z`,
+              `M ${(cx - 0.88).toFixed(2)} ${(cy + 0.86).toFixed(2)}`,
+              `L ${(cx - 0.90).toFixed(2)} ${(cy - 0.78).toFixed(2)}`,
+              `L ${(cx - 0.30).toFixed(2)} ${(cy - 0.24).toFixed(2)}`,
+              `L ${cx.toFixed(2)} ${(cy - 0.88).toFixed(2)}`,
+              `L ${(cx + 0.30).toFixed(2)} ${(cy - 0.24).toFixed(2)}`,
+              `L ${(cx + 0.90).toFixed(2)} ${(cy - 0.78).toFixed(2)}`,
+              `L ${(cx + 0.88).toFixed(2)} ${(cy + 0.86).toFixed(2)} Z`,
             ].join(' '),
           });
         } else if (pick === 1) {
-          // Chunky ink star-burst hitting all 4 quadrant centers!
-          fills.push({ d: starPath(cx, cy, 1.06, 0.68, 8, rng() * 0.3) });
+          // Cute spooky ghost (tiny white eyes tucked away from module centers)
+          fills.push({
+            d: [
+              `M ${(cx - 0.88).toFixed(2)} ${(cy + 0.88).toFixed(2)}`,
+              `L ${(cx - 0.88).toFixed(2)} ${(cy - 0.08).toFixed(2)}`,
+              `C ${(cx - 0.88).toFixed(2)} ${(cy - 1.02).toFixed(2)}, ${(cx + 0.88).toFixed(2)} ${(cy - 1.02).toFixed(2)}, ${(cx + 0.88).toFixed(2)} ${(cy - 0.08).toFixed(2)}`,
+              `L ${(cx + 0.88).toFixed(2)} ${(cy + 0.88).toFixed(2)}`,
+              `Q ${(cx + 0.66).toFixed(2)} ${(cy + 0.56).toFixed(2)} ${(cx + 0.44).toFixed(2)} ${(cy + 0.88).toFixed(2)}`,
+              `Q ${(cx + 0.22).toFixed(2)} ${(cy + 0.56).toFixed(2)} ${cx.toFixed(2)} ${(cy + 0.88).toFixed(2)}`,
+              `Q ${(cx - 0.22).toFixed(2)} ${(cy + 0.56).toFixed(2)} ${(cx - 0.44).toFixed(2)} ${(cy + 0.88).toFixed(2)}`,
+              `Q ${(cx - 0.66).toFixed(2)} ${(cy + 0.56).toFixed(2)} ${(cx - 0.88).toFixed(2)} ${(cy + 0.88).toFixed(2)} Z`,
+              // tiny cutout eyes near center
+              `M ${(cx - 0.22 - 0.10).toFixed(2)} ${(cy - 0.16).toFixed(2)} a 0.10 0.13 0 1 0 0.20 0 a 0.10 0.13 0 1 0 -0.20 0 Z`,
+              `M ${(cx + 0.22 - 0.10).toFixed(2)} ${(cy - 0.16).toFixed(2)} a 0.10 0.13 0 1 0 0.20 0 a 0.10 0.13 0 1 0 -0.20 0 Z`,
+            ].join(' '),
+            evenOdd: true,
+          });
         } else if (pick === 2) {
+          // Happy chonky smiley doodle (tiny cutout smile & eyes in dead center!)
+          fills.push({
+            d: [
+              `M ${(cx - 0.94).toFixed(2)} ${cy.toFixed(2)} a 0.94 0.94 0 1 0 1.88 0 a 0.94 0.94 0 1 0 -1.88 0 Z`,
+              `M ${(cx - 0.26 - 0.09).toFixed(2)} ${(cy - 0.18).toFixed(2)} a 0.09 0.10 0 1 0 0.18 0 a 0.09 0.10 0 1 0 -0.18 0 Z`,
+              `M ${(cx + 0.26 - 0.09).toFixed(2)} ${(cy - 0.18).toFixed(2)} a 0.09 0.10 0 1 0 0.18 0 a 0.09 0.10 0 1 0 -0.18 0 Z`,
+              `M ${(cx - 0.30).toFixed(2)} ${(cy + 0.08).toFixed(2)} Q ${cx.toFixed(2)} ${(cy + 0.44).toFixed(2)} ${(cx + 0.30).toFixed(2)} ${(cy + 0.08).toFixed(2)} Q ${cx.toFixed(2)} ${(cy + 0.24).toFixed(2)} ${(cx - 0.30).toFixed(2)} ${(cy + 0.08).toFixed(2)} Z`,
+            ].join(' '),
+            evenOdd: true,
+          });
+        } else if (pick === 3) {
+          // Cute cat head doodle with pointed ears!
+          fills.push({
+            d: [
+              `M ${(cx - 0.88).toFixed(2)} ${(cy + 0.80).toFixed(2)}`,
+              `L ${(cx - 0.88).toFixed(2)} ${(cy - 0.88).toFixed(2)}`,
+              `L ${(cx - 0.34).toFixed(2)} ${(cy - 0.44).toFixed(2)}`,
+              `L ${(cx + 0.34).toFixed(2)} ${(cy - 0.44).toFixed(2)}`,
+              `L ${(cx + 0.88).toFixed(2)} ${(cy - 0.88).toFixed(2)}`,
+              `L ${(cx + 0.88).toFixed(2)} ${(cy + 0.80).toFixed(2)}`,
+              `Q ${cx.toFixed(2)} ${(cy + 1.06).toFixed(2)} ${(cx - 0.88).toFixed(2)} ${(cy + 0.80).toFixed(2)} Z`,
+              `M ${(cx - 0.24 - 0.09).toFixed(2)} ${(cy + 0.04).toFixed(2)} a 0.09 0.09 0 1 0 0.18 0 a 0.09 0.09 0 1 0 -0.18 0 Z`,
+              `M ${(cx + 0.24 - 0.09).toFixed(2)} ${(cy + 0.04).toFixed(2)} a 0.09 0.09 0 1 0 0.18 0 a 0.09 0.09 0 1 0 -0.18 0 Z`,
+            ].join(' '),
+            evenOdd: true,
+          });
+        } else if (pick === 4) {
+          // Puffy hand-drawn cloud
+          fills.push({
+            d: [
+              `M ${(cx - 0.88).toFixed(2)} ${(cy + 0.84).toFixed(2)}`,
+              `C ${(cx - 1.12).toFixed(2)} ${(cy + 0.22).toFixed(2)}, ${(cx - 0.86).toFixed(2)} ${(cy - 0.62).toFixed(2)}, ${(cx - 0.36).toFixed(2)} ${(cy - 0.56).toFixed(2)}`,
+              `C ${(cx - 0.18).toFixed(2)} ${(cy - 1.02).toFixed(2)}, ${(cx + 0.38).toFixed(2)} ${(cy - 1.02).toFixed(2)}, ${(cx + 0.48).toFixed(2)} ${(cy - 0.54).toFixed(2)}`,
+              `C ${(cx + 0.96).toFixed(2)} ${(cy - 0.54).toFixed(2)}, ${(cx + 1.12).toFixed(2)} ${(cy + 0.24).toFixed(2)}, ${(cx + 0.88).toFixed(2)} ${(cy + 0.84).toFixed(2)} Z`,
+            ].join(' '),
+          });
+        } else if (pick === 5) {
+          // Chunky ink star-burst hitting all 4 quadrant centers!
+          fills.push({ d: starPath(cx, cy, 1.06, 0.70, 8, rng() * 0.3) });
+        } else if (pick === 6) {
           // Bold coiled marker spiral hitting all 4 centers
-          strokes.push({ d: spiralStroke(cx, cy, 0.76, 2.1, 24), sw: 0.56 });
-          fills.push({ d: `M ${cx - 0.34} ${cy} a 0.34 0.34 0 1 0 0.68 0 a 0.34 0.34 0 1 0 -0.68 0 Z` });
+          strokes.push({ d: spiralStroke(cx, cy, 0.76, 2.1, 24), sw: 0.58 });
+          fills.push({ d: `M ${cx - 0.36} ${cy} a 0.36 0.36 0 1 0 0.72 0 a 0.36 0.36 0 1 0 -0.72 0 Z` });
         } else {
-          // Bold hand-inked sticker frame centered right over all 4 dark module centers!
-          strokes.push({ d: handRectPath(c + 0.42, r + 0.42, 1.16, 1.16, rng), sw: 0.68 });
+          // Mini rounded sticker block with chunky ink outline
+          strokes.push({ d: handRectPath(c + 0.40, r + 0.40, 1.20, 1.20, rng), sw: 0.72 });
+          fills.push({ d: `M ${cx - 0.28} ${cy} a 0.28 0.28 0 1 0 0.56 0 a 0.28 0.28 0 1 0 -0.56 0 Z` });
         }
       }
     }
@@ -470,7 +526,7 @@ export function ScribbleQRCode({ value, alt = 'QR Code', className = '' }) {
       </g>
       <g fill="#000000">
         {fills.map((p, idx) => (
-          <path key={`f-${idx}`} d={p.d} />
+          <path key={`f-${idx}`} d={p.d} fillRule={p.evenOdd ? 'evenodd' : 'nonzero'} />
         ))}
       </g>
 

@@ -1,6 +1,6 @@
 // Shared K-Pop Crowd "Hey!" timing math, 5 K-pop songs, voice-memo bar generator, and scoring
 
-export const BEAT_DURATION_MS = 7000;
+export const BEAT_DURATION_MS = 5000;
 export const BEAT_TOTAL_ROUNDS = 3;
 export const WAVEFORM_BINS = 112;
 
@@ -9,11 +9,11 @@ export const KPOP_SONGS = [
     id: 'royalpop',
     name: 'Candy Crush Pop',
     koName: '캔디 팝',
-    beatCount: 16,
+    beatCount: 10,
     stepsPerBar: 16,
-    totalSteps: 64,
-    bpm: Math.round((16 / 7) * 60),
-    keyRootMidi: 65, // F Major (Bbmaj7 -> C7 -> Am7 -> Dm7)
+    totalSteps: 40,
+    bpm: 120,
+    keyRootMidi: 65, // F Major (Bbmaj7 -> C7 -> Am7)
     scale: [65, 69, 72, 74, 77],
     color: '#EF477A',
   },
@@ -21,11 +21,11 @@ export const KPOP_SONGS = [
     id: 'seoulfunk',
     name: 'Midnight Disco',
     koName: '서울 디스코',
-    beatCount: 16,
+    beatCount: 10,
     stepsPerBar: 16,
-    totalSteps: 64,
-    bpm: Math.round((16 / 7) * 60),
-    keyRootMidi: 67, // G Minor (Gm9 -> C13 -> Fmaj7 -> D7)
+    totalSteps: 40,
+    bpm: 120,
+    keyRootMidi: 67, // G Minor (Gm9 -> C13 -> Fmaj7)
     scale: [67, 70, 74, 77, 79],
     color: '#F5831F',
   },
@@ -33,11 +33,11 @@ export const KPOP_SONGS = [
     id: 'dreamyrnb',
     name: 'Velvet Groove',
     koName: '벨벳 알앤비',
-    beatCount: 12,
+    beatCount: 8,
     stepsPerBar: 16,
-    totalSteps: 48,
-    bpm: Math.round((12 / 7) * 60),
-    keyRootMidi: 63, // Eb Major (Abmaj7 -> Gm7 -> Fm9/Bb13)
+    totalSteps: 32,
+    bpm: 96,
+    keyRootMidi: 63, // Eb Major (Abmaj7 -> Gm7)
     scale: [63, 67, 70, 72, 75],
     color: '#4F66B0',
   },
@@ -45,11 +45,11 @@ export const KPOP_SONGS = [
     id: 'hypercrush',
     name: 'Cyber Crush',
     koName: '사이버 크러시',
-    beatCount: 16,
+    beatCount: 12,
     stepsPerBar: 16,
-    totalSteps: 64,
-    bpm: Math.round((16 / 7) * 60),
-    keyRootMidi: 69, // A Minor (Am -> F -> C -> E7)
+    totalSteps: 48,
+    bpm: 144,
+    keyRootMidi: 69, // A Minor (Am -> F -> C)
     scale: [69, 72, 76, 79, 81],
     color: '#FFC82C',
   },
@@ -57,11 +57,11 @@ export const KPOP_SONGS = [
     id: 'sunshine',
     name: 'Bubblegum Bounce',
     koName: '버블검 바운스',
-    beatCount: 16,
+    beatCount: 10,
     stepsPerBar: 16,
-    totalSteps: 64,
-    bpm: Math.round((16 / 7) * 60),
-    keyRootMidi: 60, // C Major (Fmaj7 -> G6 -> Em7 -> Am9)
+    totalSteps: 40,
+    bpm: 120,
+    keyRootMidi: 60, // C Major (Fmaj7 -> G6 -> Em7)
     scale: [60, 64, 67, 69, 72],
     color: '#7AC79B',
   },
@@ -69,14 +69,6 @@ export const KPOP_SONGS = [
 
 // Re-export for backwards compatibility
 export const BASE_GROOVES = KPOP_SONGS;
-
-function randRange(min, max) {
-  return min + Math.random() * (max - min);
-}
-
-function randInt(min, max) {
-  return Math.floor(randRange(min, max + 1));
-}
 
 function shuffle(arr) {
   const copy = arr.slice();
@@ -87,135 +79,59 @@ function shuffle(arr) {
   return copy;
 }
 
-/**
- * Generates rhythmic concert-crowd "Hey!" / "HEEEEY!" fanchants locked cleanly to the song's
- * 8th/16th-note musical grid so the cheering crowd grooves naturally with the K-pop song.
- */
-function buildRandomCrowdHeys(song) {
-  const stepMs = BEAT_DURATION_MS / song.totalSteps;
-  const maxEnd = 6550;
-  const snapToGrid = (ms, div = 2) => {
-    const unit = stepMs * div;
-    return Math.round(ms / unit) * unit;
-  };
+// Curated beat-locked K-pop fanchant templates: [beatPos, durBeats, isLong]
+// Guaranteed: locked to musical beats/half-beats, 4–6 cheers, 1–2 long holds, gaps >= 280ms, endMs <= 4780ms
+const FANCHANT_TEMPLATES = {
+  10: [
+    [[1, 0.44, false], [3, 0.44, false], [5, 1.24, true], [8, 0.44, false]],
+    [[1, 0.44, false], [2, 0.44, false], [4, 1.28, true], [7, 0.44, false], [8.5, 0.44, false]],
+    [[0.5, 0.44, false], [2, 1.2, true], [5, 0.44, false], [6.5, 0.44, false], [8, 1.24, true]],
+    [[1, 0.44, false], [3, 0.44, false], [4.5, 0.44, false], [6, 0.44, false], [7.5, 1.44, true]],
+    [[1, 1.24, true], [4, 0.44, false], [5.5, 0.44, false], [7.5, 0.44, false], [8.5, 0.44, false]],
+    [[0.5, 0.42, false], [2, 0.42, false], [3, 0.42, false], [4.5, 1.18, true], [7, 0.42, false], [8.5, 0.42, false]],
+  ],
+  8: [
+    [[1, 0.36, false], [2.5, 0.36, false], [4, 1.1, true], [6.5, 0.36, false]],
+    [[0.5, 0.36, false], [2, 0.36, false], [3, 1.04, true], [5.5, 0.36, false], [6.5, 0.36, false]],
+    [[1, 0.96, true], [3, 0.36, false], [4.5, 0.36, false], [6, 1.12, true]],
+    [[1, 0.36, false], [2, 0.36, false], [3.5, 0.36, false], [5, 0.36, false], [6, 1.12, true]],
+    [[0.5, 0.36, false], [1.5, 0.36, false], [3, 0.96, true], [5, 0.36, false], [6.5, 0.36, false]],
+    [[1, 0.36, false], [2.5, 0.96, true], [4.5, 0.36, false], [5.5, 0.36, false], [6.5, 0.36, false]],
+  ],
+  12: [
+    [[1, 0.54, false], [3, 0.54, false], [5, 1.56, true], [8, 0.54, false], [10, 0.54, false]],
+    [[1, 0.54, false], [2.5, 0.54, false], [4, 1.5, true], [7, 0.54, false], [9, 1.5, true]],
+    [[1, 1.5, true], [4, 0.54, false], [6, 0.54, false], [8, 0.54, false], [9.5, 0.54, false]],
+    [[1, 0.54, false], [2.5, 0.54, false], [4, 0.54, false], [6, 1.62, true], [9.5, 0.54, false]],
+    [[1, 0.54, false], [3, 0.54, false], [5, 0.54, false], [6.5, 0.54, false], [8, 1.68, true]],
+    [[1, 0.52, false], [2.5, 0.52, false], [4, 1.44, true], [6.5, 0.52, false], [8, 0.52, false], [9.5, 0.52, false]],
+  ],
+};
 
-  // Guarantee variety: 1-2 long sustained "HEEEEY!", 1 fast burst "HEY! HEY! (HEY!)", plus short/syncopated pops
-  const motifDeck = shuffle([
-    'long',
-    'burst',
-    'short',
-    'short',
-    Math.random() < 0.72 ? 'long' : 'short',
-    Math.random() < 0.55 ? 'burst' : 'sync',
-    'short',
-    'sync',
-  ]);
+function buildBeatLockedHeys(song, templateIndex = 0) {
+  const bank = FANCHANT_TEMPLATES[song.beatCount] || FANCHANT_TEMPLATES[10];
+  const tpl = bank[((templateIndex % bank.length) + bank.length) % bank.length];
+  const beatMs = BEAT_DURATION_MS / song.beatCount;
+  const maxEnd = 4780;
 
-  const heys = [];
-  let cursor = Math.max(420, snapToGrid(randRange(420, 780), 2));
-
-  for (let i = 0; i < motifDeck.length && cursor < maxEnd - 180; i++) {
-    const kind = motifDeck[i];
-    if (kind === 'long') {
-      const dur = Math.round(randRange(460, 860));
-      if (cursor + dur <= maxEnd) {
-        heys.push({
-          startMs: Math.round(cursor),
-          endMs: Math.round(cursor + dur),
-          isLong: true,
-          noteMidi: song.keyRootMidi,
-        });
-        cursor = snapToGrid(cursor + dur + randRange(220, 480), 2);
-      }
-    } else if (kind === 'burst') {
-      const hits = randInt(2, 3);
-      const stepUnit = Math.max(155, Math.round(stepMs * 2)); // tight musical 8th-note fanchant burst!
-      for (let h = 0; h < hits; h++) {
-        const dur = Math.round(Math.min(145, Math.max(115, stepUnit - 45)));
-        if (cursor + dur > maxEnd) break;
-        heys.push({
-          startMs: Math.round(cursor),
-          endMs: Math.round(cursor + dur),
-          isLong: false,
-          noteMidi: song.keyRootMidi,
-        });
-        if (h < hits - 1) cursor += stepUnit;
-        else cursor = snapToGrid(cursor + dur + randRange(260, 560), 2);
-      }
-    } else if (kind === 'sync') {
-      const offStart = snapToGrid(cursor + stepMs, 1); // spicy 16th/offbeat cheer!
-      const dur = Math.round(randRange(140, 240));
-      if (offStart + dur <= maxEnd) {
-        heys.push({
-          startMs: Math.round(offStart),
-          endMs: Math.round(offStart + dur),
-          isLong: false,
-          noteMidi: song.keyRootMidi,
-        });
-        cursor = snapToGrid(offStart + dur + randRange(220, 540), 2);
-      }
-    } else {
-      const dur = Math.round(randRange(130, 190));
-      if (cursor + dur <= maxEnd) {
-        heys.push({
-          startMs: Math.round(cursor),
-          endMs: Math.round(cursor + dur),
-          isLong: false,
-          noteMidi: song.keyRootMidi,
-        });
-        cursor = snapToGrid(cursor + dur + randRange(220, 540), 2);
-      }
-    }
-
-    if (heys.length >= 11) break;
-  }
-
-  // Ensure at least 7 cheers total
-  while (heys.length < 7) {
-    const startMs = heys.length > 0 ? Math.round(heys[heys.length - 1].endMs + Math.max(160, stepMs * 2)) : 460;
-    const dur = 155;
-    if (startMs + dur <= maxEnd) {
-      heys.push({ startMs, endMs: startMs + dur, isLong: false, noteMidi: song.keyRootMidi });
-    } else {
-      break;
-    }
-  }
-
-  // Guarantee clean >= 105ms gap and accurate isLong flag
-  const clean = [];
-  for (const h of heys) {
-    if (!clean.length) {
-      clean.push({ ...h, isLong: h.endMs - h.startMs >= 340 });
-      continue;
-    }
-    const prev = clean[clean.length - 1];
-    const startMs = Math.max(prev.endMs + 105, h.startMs);
-    if (startMs + 95 <= maxEnd) {
-      const endMs = Math.min(maxEnd, Math.max(startMs + 95, h.endMs));
-      clean.push({
+  return tpl
+    .map(([beatPos, durBeats, isLong]) => {
+      const startMs = Math.round(beatPos * beatMs);
+      const endMs = Math.min(maxEnd, Math.round((beatPos + durBeats) * beatMs));
+      return {
         startMs,
-        endMs,
-        isLong: endMs - startMs >= 340,
-        noteMidi: h.noteMidi,
-      });
-    }
-  }
-
-  // Guarantee at least 1 long "HEEEEY!" if random ordering skipped it
-  if (clean.length > 0 && !clean.some((h) => h.isLong)) {
-    const idx = clean.length - 1;
-    const targetEnd = Math.min(maxEnd, clean[idx].startMs + 560);
-    if (targetEnd - clean[idx].startMs >= 380) {
-      clean[idx].endMs = targetEnd;
-      clean[idx].isLong = true;
-    }
-  }
-
-  return clean.slice(0, 11);
+        endMs: Math.max(startMs + 140, endMs),
+        isLong: Boolean(isLong || endMs - startMs >= 420),
+        noteMidi: song.keyRootMidi,
+        beatPos,
+      };
+    })
+    .filter((h) => h.startMs < maxEnd - 150);
 }
 
 export function generateBeatRounds(count = BEAT_TOTAL_ROUNDS) {
   const pickedSongs = shuffle(KPOP_SONGS);
+  const templateOrder = shuffle([0, 1, 2, 3, 4, 5]);
   const rounds = [];
   for (let i = 0; i < count; i++) {
     const g = pickedSongs[i % pickedSongs.length];
@@ -229,7 +145,7 @@ export function generateBeatRounds(count = BEAT_TOTAL_ROUNDS) {
       beatCount: g.beatCount,
       stepsPerBar: g.stepsPerBar,
       totalSteps: g.totalSteps,
-      notes: buildRandomCrowdHeys(g),
+      notes: buildBeatLockedHeys(g, templateOrder[i % templateOrder.length]),
     });
   }
   return rounds;
@@ -355,8 +271,8 @@ export function scoreBeatMatch(targetNotes = [], rawPlayerEvents = []) {
   const onsetScore = onsetSum / Math.max(targets.length, events.length);
   const avgErrorMs = matchedCount > 0 ? Math.round(errSum / matchedCount) : 999;
 
-  // 2) 35% Continuous 350-bin envelope IoU (20ms/bin, ±25ms soft shoulders)
-  const numBins = 350;
+  // 2) 35% Continuous 250-bin envelope IoU (20ms/bin, ±25ms soft shoulders)
+  const numBins = 250;
   const binMs = BEAT_DURATION_MS / numBins;
   let inter = 0;
   let union = 0;

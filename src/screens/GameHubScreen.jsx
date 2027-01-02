@@ -434,6 +434,7 @@ export function GameHubScreen({
                   const isShape = game.id === 'shape';
                   const isAngle = game.id === 'angle';
                   const isBeat = game.id === 'beat';
+                  const isTime = game.id === 'time';
                   const focusKey = `game-${game.id}`;
                   const modClass = isShape
                     ? 'hub-game-card--shape'
@@ -441,6 +442,8 @@ export function GameHubScreen({
                     ? 'hub-game-card--angle'
                     : isBeat
                     ? 'hub-game-card--beat'
+                    : isTime
+                    ? 'hub-game-card--time'
                     : '';
 
                   return (
@@ -493,6 +496,12 @@ export function GameHubScreen({
                                 }}
                               />
                             ))}
+                          </div>
+                        ) : isTime ? (
+                          <div className="hub-game-time-preview" aria-hidden="true">
+                            <span>00.000</span>
+                            <span style={{ color: '#FFC82C' }}>→</span>
+                            <span>??.???s</span>
                           </div>
                         ) : (
                           <div className="hub-game-spectrum" aria-hidden="true" />

@@ -13,6 +13,7 @@ import './styles/colorGame.css';
 import './styles/shapeGame.css';
 import './styles/angleGame.css';
 import './styles/beatGame.css';
+import './styles/timeGame.css';
 
 import { audioEngine, loadPrefs } from './audio/audioEngine.js';
 import { createTranslator } from './i18n.js';
@@ -26,18 +27,20 @@ import { ColorGameHost } from './games/color/ColorGameHost.jsx';
 import { ShapeGameHost } from './games/shape/ShapeGameHost.jsx';
 import { AngleGameHost } from './games/angle/AngleGameHost.jsx';
 import { BeatGameHost } from './games/beat/BeatGameHost.jsx';
+import { TimeGameHost } from './games/time/TimeGameHost.jsx';
 import { ControllerScreen } from './screens/ControllerScreen.jsx';
 import { HostP2PManager } from './net/p2pCursor.js';
 
 function HostApp() {
   const [prefs, setPrefs] = useState(() => loadPrefs());
   const [entered, setEntered] = useState(false);
-  const [screen, setScreen] = useState('home'); // home | lobby | hub | game:color | game:shape | game:angle | game:beat
+  const [screen, setScreen] = useState('home'); // home | lobby | hub | game:color | game:shape | game:angle | game:beat | game:time
   const [loading, setLoading] = useState(false);
   const [loadingDuration, setLoadingDuration] = useState(2600);
   const [nextScreen, setNextScreen] = useState(null);
 
   const [roomState, setRoomState] = useState(null);
+  const [timeRunSpec, setTimeRunSpec] = useState(null);
   const cursorTargetsRef = useRef({});
   const lastCursorSeqRef = useRef({});
   const lastClickTimeRef = useRef({});
@@ -146,6 +149,9 @@ function HostApp() {
       if (state?.screen !== 'game:beat' || state?.game?.phase !== 'tap') {
         beatLivePressRef.current = {};
       }
+      if (state?.screen !== 'game:time' || state?.game?.phase !== 'run') {
+        setTimeRunSpec(null);
+      }
       setRoomState(state);
       p2p.syncPlayers(state.players || []);
       if (
@@ -153,13 +159,20 @@ function HostApp() {
         state.screen === 'game:color' ||
         state.screen === 'game:shape' ||
         state.screen === 'game:angle' ||
-        state.screen === 'game:beat'
+        state.screen === 'game:beat' ||
+        state.screen === 'game:time'
       ) {
         if (state.screen !== screenRef.current) setLastClickEvent(null);
         setScreen(state.screen);
       } else if (state.screen === 'lobby' && (screenRef.current !== 'home' || Boolean(state.crownPlayerId))) {
         if (screenRef.current !== 'lobby') setLastClickEvent(null);
         setScreen('lobby');
+      }
+    });
+
+    socket.on('time:host-run-spec', (spec) => {
+      if (spec && typeof spec.targetMs === 'number') {
+        setTimeRunSpec(spec);
       }
     });
 
@@ -384,6 +397,23 @@ function HostApp() {
           onTriggerReplay={() => socketRef.current?.emit('beat:replay')}
           onNextRound={() => socketRef.current?.emit('beat:next-round')}
           onPlayAgain={() => socketRef.current?.emit('beat:play-again')}
+          onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
+          onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+          hasController={hasController}
+        />
+      )}
+
+      {screen === 'game:time' && (
+        <TimeGameHost
+          roomState={roomState}
+          timeRunSpec={timeRunSpec}
+          clockOffsetMs={clockOffsetRef.current}
+          t={t}
+          lang={prefs.lang}
+          onInstructionNav={(action) => socketRef.current?.emit('time:instruction-nav', { action })}
+          onRunComplete={(completedRound) => socketRef.current?.emit('time:run-complete', { round: completedRound })}
+          onNextRound={() => socketRef.current?.emit('time:next-round')}
+          onPlayAgain={() => socketRef.current?.emit('time:play-again')}
           onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
           onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
           hasController={hasController}

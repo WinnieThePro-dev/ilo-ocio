@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BEAT_DURATION_MS, WAVEFORM_BINS, buildVoiceMemoBars } from './beatMath.js';
-import { BeatPlaybackSession } from './beatAudio.js';
+import { BeatPlaybackSession, preloadBeatHeySamples } from './beatAudio.js';
 import { getPlayerColor } from '../../data/colors.js';
 import { CrownIcon, MascotFace } from '../../components/MascotFace.jsx';
 import { audioEngine } from '../../audio/audioEngine.js';
@@ -29,6 +29,7 @@ export function BeatGameHost({
 }) {
   const game = roomState?.game;
   const phase = game?.phase || 'instructions';
+  const listenPass = game?.listenPass || 1;
   const page = game?.instructionPage || 0;
   const round = game?.round || 1;
   const totalRounds = game?.totalRounds || 3;
@@ -80,9 +81,10 @@ export function BeatGameHost({
     return map;
   }, [roundResults]);
 
-  // Mute lobby BGM completely on mount so K-pop songs & crowd Hey!s are crystal clear!
+  // Mute lobby BGM & preload real human "Hey!" MP3 samples immediately on mount!
   useEffect(() => {
     audioEngine.duckBgm(0, 0.12);
+    preloadBeatHeySamples();
     return () => {
       playbackRef.current?.stop();
       playbackElapsedRef.current = -1;
@@ -114,7 +116,7 @@ export function BeatGameHost({
       grooveId: game.grooveId,
       notes: targetNotes,
       includeHeys: true,
-      crowdGain: 0.56,
+      crowdGain: 0.58,
       playerReplayTracks,
       onElapsed: (ms) => {
         playbackElapsedRef.current = ms;
@@ -140,9 +142,9 @@ export function BeatGameHost({
     }
   }, [phase, page]);
 
-  // Phase audio orchestrator
+  // Phase audio orchestrator (keyed on listenPass so Example 1 & Example 2 each trigger cleanly!)
   useEffect(() => {
-    const key = `${round}_${phase}`;
+    const key = `${round}_${phase}_${listenPass}`;
     if (lastPhaseRef.current === key) return;
     lastPhaseRef.current = key;
 
@@ -155,21 +157,32 @@ export function BeatGameHost({
     setPlaybackPct(0);
 
     if (phase === 'listen' && game?.grooveId) {
-      playbackElapsedRef.current = 0;
-      playbackRef.current?.play({
-        grooveId: game.grooveId,
-        notes: game.targetNotes || [],
-        includeHeys: true,
-        crowdGain: 1.0,
-        onElapsed: (ms) => {
-          playbackElapsedRef.current = ms;
-        },
-        onProgress: (p) => setPlaybackPct(p * 100),
-        onNoteActive: (n) => setNoteActive(n),
-        onComplete: () => {
-          playbackElapsedRef.current = -1;
-        },
-      });
+      let cancelled = false;
+      const startListen = () => {
+        if (cancelled) return;
+        playbackElapsedRef.current = 0;
+        playbackRef.current?.play({
+          grooveId: game.grooveId,
+          notes: game.targetNotes || [],
+          includeHeys: true,
+          crowdGain: 1.0,
+          onElapsed: (ms) => {
+            playbackElapsedRef.current = ms;
+          },
+          onProgress: (p) => setPlaybackPct(p * 100),
+          onNoteActive: (n) => setNoteActive(n),
+          onComplete: () => {
+            playbackElapsedRef.current = -1;
+          },
+        });
+      };
+      // Preload fast if not ready yet (53KB total!), otherwise play immediately
+      preloadBeatHeySamples().finally(startListen);
+      return () => {
+        cancelled = true;
+      };
+    } else if (phase === 'listen_gap') {
+      audioEngine.playSfx('beatReadyCue');
     } else if (phase === 'tap' && game?.grooveId) {
       // ONLY K-pop music — zero crowd Hey!s, zero extra SFX!
       playbackElapsedRef.current = 0;
@@ -199,7 +212,7 @@ export function BeatGameHost({
     if (phase !== 'final') {
       finalPlayedRef.current = false;
     }
-  }, [phase, round, game?.grooveId, game?.revealAt, clockOffsetMs]);
+  }, [phase, listenPass, round, game?.grooveId, game?.revealAt, clockOffsetMs]);
 
   // Ready? -> 3 -> 2 -> 1 -> GO! Audio Sequence
   const readyElapsedMs = phase === 'ready' && game?.phaseStartedAt ? Math.max(0, nowMs - game.phaseStartedAt) : 0;
@@ -433,13 +446,14 @@ export function BeatGameHost({
   // --- Phase 2–6: Seamless Continuous 3D K-Pop Concert Arena! ---
   if (phase !== 'final') {
     const isHot = phase === 'listen' && Boolean(noteActive);
-    const beatCount = game?.beatCount || 12;
+    const beatCount = game?.beatCount || 10;
     const beatPos = (playbackPct / 100) * beatCount;
     const onBeat = phase === 'tap' && (beatPos - Math.floor(beatPos)) < 0.24;
-    const remSec = Math.max(0, Math.ceil(((100 - playbackPct) / 100) * 7));
+    const remSec = Math.max(0, Math.ceil(((100 - playbackPct) / 100) * (BEAT_DURATION_MS / 1000)));
     const screenId =
       phase === 'intro' ? 'beat-intro-screen' :
       phase === 'listen' ? 'beat-listen-screen' :
+      phase === 'listen_gap' ? 'beat-listen-gap-screen' :
       phase === 'ready' ? 'beat-ready-screen' :
       phase === 'tap' ? 'beat-tap-screen' :
       'beat-reveal-screen';
@@ -447,6 +461,7 @@ export function BeatGameHost({
     return (
       <div
         id={screenId}
+        data-listen-pass={phase === 'listen' ? listenPass : undefined}
         className={`bg-concert-shell ${hasController ? 'host-locked' : ''}`}
       >
         {/* Full-viewport persistent 3D K-Pop Arena with 300 fans & exact ilo ocio ARMY-bomb lightsticks */}
@@ -454,10 +469,10 @@ export function BeatGameHost({
           <ConcertStage3D
             players={players}
             crowdSlots={crowdSlots}
-            phase={phase}
+            phase={phase === 'listen_gap' ? 'intro' : phase}
             isDrumrolling={isDrumrolling}
             songColor={game?.grooveColor || '#EF477A'}
-            bpm={game?.bpm || 132}
+            bpm={game?.bpm || 120}
             targetNotes={targetNotes}
             roundResults={roundResults}
             playbackElapsedRef={playbackElapsedRef}
@@ -465,8 +480,8 @@ export function BeatGameHost({
           />
         </Suspense>
 
-        {/* Subtle dim scrim only during Ready / Drumroll so 3D arena still breathes behind */}
-        {(phase === 'ready' || isDrumrolling) && <div className="bg-concert-scrim" aria-hidden="true" />}
+        {/* Subtle dim scrim only during Ready / Listen Gap / Drumroll so 3D arena still breathes behind */}
+        {(phase === 'ready' || phase === 'listen_gap' || isDrumrolling) && <div className="bg-concert-scrim" aria-hidden="true" />}
 
         {/* Floating Top Broadcast HUD */}
         <header className="bg-concert-hud">
@@ -476,15 +491,20 @@ export function BeatGameHost({
               className="bg-groove-badge"
               style={{ background: game?.grooveColor || '#F5831F', color: songBadgeInk, fontSize: '0.84rem' }}
             >
-              {lang === 'ko' ? game?.grooveKoName : game?.grooveName} • {game?.bpm || 132} BPM
+              {lang === 'ko' ? game?.grooveKoName : game?.grooveName} • {game?.bpm || 120} BPM
             </span>
           </div>
 
           <div className="bg-concert-hud-center">
             {phase === 'listen' && (
-              <span className={`bg-hey-pop ${isHot ? (noteActive?.isLong ? 'bg-hey-pop--long' : 'bg-hey-pop--active') : ''}`}>
-                {isHot ? (noteActive?.isLong ? t('beatHoldWord') : t('beatTapWord')) : t('beatListenTitle')}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="cg-pick-round-pill" style={{ background: listenPass === 2 ? '#EF477A' : '#FFC82C', color: listenPass === 2 ? '#FFFFFF' : '#000000' }}>
+                  {t('beatExamplePass', { n: listenPass })}
+                </span>
+                <span className={`bg-hey-pop ${isHot ? (noteActive?.isLong ? 'bg-hey-pop--long' : 'bg-hey-pop--active') : ''}`}>
+                  {isHot ? (noteActive?.isLong ? t('beatHoldWord') : t('beatTapWord')) : t('beatListenTitle')}
+                </span>
+              </div>
             )}
             {phase === 'tap' && (
               <span className={`bg-tap-hud-pill ${onBeat ? 'bg-tap-hud-pill--beat' : ''}`}>
@@ -563,6 +583,16 @@ export function BeatGameHost({
             <h1 className="cg-countdown-label bg-concert-hero-word">
               {t('beatListenClosely')}
             </h1>
+            <p className="bg-concert-hero-sub">{t('beatListenTvSub')}</p>
+          </div>
+        )}
+
+        {/* Between Example 1 & Example 2 */}
+        {phase === 'listen_gap' && (
+          <div className="bg-concert-overlay-center">
+            <div className="bg-ready-word" style={{ color: '#FFC82C', fontSize: 'clamp(2.4rem, 5.5vw, 4.4rem)' }}>
+              {t('beatOneMoreTime')}
+            </div>
             <p className="bg-concert-hero-sub">{t('beatListenTvSub')}</p>
           </div>
         )}

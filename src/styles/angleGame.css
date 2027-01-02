@@ -162,8 +162,10 @@
 
 .ag-slit-curtain {
   position: absolute;
-  background: rgba(5, 8, 16, 0.97);
-  filter: blur(14px);
+  background: #000000;
+  opacity: 1;
+  filter: none;
+  box-shadow: 0 0 14px 3px #000000;
   pointer-events: none;
   z-index: 6;
   will-change: left, top, width, height;
