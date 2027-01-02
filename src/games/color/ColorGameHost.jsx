@@ -21,6 +21,7 @@ export function ColorGameHost({
   onPlayAgain,
   onBackToHub,
   onBackToLobby,
+  hasController = false,
 }) {
   const game = roomState?.game;
   const phase = game?.phase || 'instructions';
@@ -227,6 +228,7 @@ export function ColorGameHost({
 
   // TV Remote / Keyboard controls for Instructions, Reveal Next Round, and Final Screen
   useEffect(() => {
+    if (hasController) return;
     const onKey = (e) => {
       const k = e.key;
       if (phase === 'instructions') {
@@ -270,7 +272,7 @@ export function ColorGameHost({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, isDrumrolling, finalFocusIdx, onInstructionNav, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
+  }, [phase, isDrumrolling, finalFocusIdx, hasController, onInstructionNav, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
 
   const podiumOrder = useMemo(() => {
     // Strictly WORST on LEFT -> 1ST PLACE on RIGHT!
@@ -308,17 +310,21 @@ export function ColorGameHost({
             <span>{lang === 'ko' ? '색깔 실화냐?!' : 'Hue Kidding Me?'}</span>
           </div>
           <div className="cg-step-pill">{t('colorGuideStep', { n: page + 1 })}</div>
-          <button
-            type="button"
-            id="color-skip-btn"
-            className="cg-skip-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onInstructionNav('skip');
-            }}
-          >
-            {t('skipInstructions')} ⏭
-          </button>
+          {hasController ? (
+            <span />
+          ) : (
+            <button
+              type="button"
+              id="color-skip-btn"
+              className="cg-skip-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onInstructionNav('skip');
+              }}
+            >
+              {t('skipInstructions')} ⏭
+            </button>
+          )}
         </header>
 
         <section key={page} className="cg-guide-card">
@@ -339,37 +345,46 @@ export function ColorGameHost({
         </section>
 
         <footer className="cg-guide-actions">
-          <button
-            type="button"
-            id="color-guide-back-hub"
-            className="lobby-back-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onBackToHub();
-            }}
-          >
-            ← {t('backToHubBtn')}
-          </button>
-          <div className="cg-guide-actions-right">
-            <button
-              type="button"
-              id="color-guide-prev-btn"
-              className="lobby-back-btn"
-              disabled={page === 0}
-              style={{ opacity: page === 0 ? 0.4 : 1 }}
-              onClick={() => onInstructionNav('prev')}
-            >
-              ← {t('prevStep')}
-            </button>
-            <button
-              type="button"
-              id="color-guide-next-btn"
-              className="pill-btn cg-next-btn"
-              onClick={() => onInstructionNav('next')}
-            >
-              {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
-            </button>
-          </div>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 18, height: 14 }} />
+              <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                id="color-guide-back-hub"
+                className="lobby-back-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onBackToHub();
+                }}
+              >
+                ← {t('backToHubBtn')}
+              </button>
+              <div className="cg-guide-actions-right">
+                <button
+                  type="button"
+                  id="color-guide-prev-btn"
+                  className="lobby-back-btn"
+                  disabled={page === 0}
+                  style={{ opacity: page === 0 ? 0.4 : 1 }}
+                  onClick={() => onInstructionNav('prev')}
+                >
+                  ← {t('prevStep')}
+                </button>
+                <button
+                  type="button"
+                  id="color-guide-next-btn"
+                  className="pill-btn cg-next-btn"
+                  onClick={() => onInstructionNav('next')}
+                >
+                  {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
+                </button>
+              </div>
+            </>
+          )}
         </footer>
       </div>
     );
@@ -711,44 +726,53 @@ export function ColorGameHost({
       </div>
 
       <footer className="cg-final-actions">
-        <button
-          type="button"
-          id="color-play-again-btn"
-          className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(0)}
-          onClick={() => {
-            audioEngine.playSfx('startPress');
-            onPlayAgain();
-          }}
-        >
-          {t('playAgainBtn')}
-        </button>
-        <button
-          type="button"
-          id="color-back-hub-btn"
-          className={`pill-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
-          style={{ height: 54, padding: '0 24px', background: '#FFFFFF', color: '#000000' }}
-          onMouseEnter={() => setFinalFocusIdx(1)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToHub();
-          }}
-        >
-          {t('backToHubBtn')}
-        </button>
-        <button
-          type="button"
-          id="color-back-lobby-btn"
-          className={`pill-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
-          style={{ height: 54, padding: '0 24px', background: '#334155', color: '#FFFFFF', borderColor: '#FFFFFF' }}
-          onMouseEnter={() => setFinalFocusIdx(2)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToLobby();
-          }}
-        >
-          ← {t('backToLobbyBtn')}
-        </button>
+        {hasController ? (
+          <div className="host-control-pill">
+            <CrownIcon style={{ width: 18, height: 14 }} />
+            <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              id="color-play-again-btn"
+              className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(0)}
+              onClick={() => {
+                audioEngine.playSfx('startPress');
+                onPlayAgain();
+              }}
+            >
+              {t('playAgainBtn')}
+            </button>
+            <button
+              type="button"
+              id="color-back-hub-btn"
+              className={`pill-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
+              style={{ height: 54, padding: '0 24px', background: '#FFFFFF', color: '#000000' }}
+              onMouseEnter={() => setFinalFocusIdx(1)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToHub();
+              }}
+            >
+              {t('backToHubBtn')}
+            </button>
+            <button
+              type="button"
+              id="color-back-lobby-btn"
+              className={`pill-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
+              style={{ height: 54, padding: '0 24px', background: '#334155', color: '#FFFFFF', borderColor: '#FFFFFF' }}
+              onMouseEnter={() => setFinalFocusIdx(2)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToLobby();
+              }}
+            >
+              ← {t('backToLobbyBtn')}
+            </button>
+          </>
+        )}
       </footer>
     </div>
   );

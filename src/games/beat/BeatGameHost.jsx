@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BEAT_DURATION_MS, WAVEFORM_BINS, buildVoiceMemoBars } from './beatMath.js';
 import { BeatPlaybackSession } from './beatAudio.js';
 import { getPlayerColor } from '../../data/colors.js';
 import { CrownIcon, MascotFace } from '../../components/MascotFace.jsx';
 import { audioEngine } from '../../audio/audioEngine.js';
+
+const ConcertStage3D = React.lazy(() => import('./ConcertStage3D.jsx'));
 
 const GUIDE_SLIDES = [
   { img: '/images/guide-beat-1.png', num: 1, titleKey: 'beatGuide1Title', bodyKey: 'beatGuide1Body' },
@@ -11,44 +13,10 @@ const GUIDE_SLIDES = [
   { img: '/images/guide-beat-3.png', num: 3, titleKey: 'beatGuide3Title', bodyKey: 'beatGuide3Body' },
 ];
 
-function CrowdCheerSvg({ color = '#0F172A' }) {
-  return (
-    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-      {/* K-pop glowing star lightstick */}
-      <line x1="20" y1="54" x2="31" y2="34" strokeWidth="7" stroke="#0F172A" />
-      <line x1="20" y1="54" x2="31" y2="34" strokeWidth="3.5" stroke="#F8FAFC" />
-      <circle cx="38" cy="22" r="14" fill="#FFF7ED" stroke={color} strokeWidth="3.5" />
-      <polygon points="38,13 41,19 47,20 42.5,24 43.8,30 38,27 32.2,30 33.5,24 29,20 35,19" fill="#EF477A" stroke={color} strokeWidth="2" strokeLinejoin="round" />
-      {/* Crowd cheer wave rays */}
-      <path d="M54 14a16 16 0 0 1 0 18" stroke="#0F172A" strokeWidth="3" />
-      <path d="M12 16a12 12 0 0 0-2 14" stroke="#0F172A" strokeWidth="3" />
-    </svg>
-  );
-}
-
-function MemoWaveform({ bars, color, playheadPct = -1 }) {
-  return (
-    <div className="bg-track-wave">
-      {bars.map((h, i) => (
-        <span
-          key={i}
-          className="bg-memo-bar"
-          style={{
-            height: `${Math.max(8, Math.round(h * 100))}%`,
-            backgroundColor: h > 0.14 ? color : 'rgba(255,255,255,0.22)',
-          }}
-        />
-      ))}
-      {playheadPct >= 0 && playheadPct <= 100 && (
-        <span className="bg-playhead" style={{ left: `${playheadPct.toFixed(2)}%` }} />
-      )}
-    </div>
-  );
-}
-
 export function BeatGameHost({
   roomState,
   clockOffsetMs = 0,
+  beatLivePressRef,
   t,
   lang,
   onInstructionNav,
@@ -57,6 +25,7 @@ export function BeatGameHost({
   onPlayAgain,
   onBackToHub,
   onBackToLobby,
+  hasController = false,
 }) {
   const game = roomState?.game;
   const phase = game?.phase || 'instructions';
@@ -68,6 +37,7 @@ export function BeatGameHost({
   const crownPlayer = players.find((p) => p.id === crownId);
   const roundResults = game?.roundResults || [];
   const targetNotes = game?.targetNotes || [];
+  const crowdSlots = game?.crowdSlots || {};
 
   const [nowMs, setNowMs] = useState(() => Date.now() + clockOffsetMs);
   const [playbackPct, setPlaybackPct] = useState(0);
@@ -77,6 +47,7 @@ export function BeatGameHost({
   const [finalFocusIdx, setFinalFocusIdx] = useState(0);
 
   const playbackRef = useRef(null);
+  const playbackElapsedRef = useRef(-1);
   const lastPhaseRef = useRef('');
   const lastPageRef = useRef(-1);
   const lastReadyCueRef = useRef('');
@@ -89,11 +60,32 @@ export function BeatGameHost({
     playbackRef.current = new BeatPlaybackSession();
   }
 
+  // Exact left-to-right audience lane order shared by the 3D arena and bottom split podium!
+  const laneOrderedPlayers = useMemo(() => {
+    return players
+      .slice()
+      .sort((a, b) => {
+        const la = crowdSlots[a.id]?.laneIndex;
+        const lb = crowdSlots[b.id]?.laneIndex;
+        if (typeof la === 'number' && typeof lb === 'number' && la !== lb) return la - lb;
+        return (a.number || 0) - (b.number || 0);
+      });
+  }, [players, crowdSlots]);
+
+  const resultsByPlayerId = useMemo(() => {
+    const map = {};
+    roundResults.forEach((rr) => {
+      map[rr.playerId] = rr;
+    });
+    return map;
+  }, [roundResults]);
+
   // Mute lobby BGM completely on mount so K-pop songs & crowd Hey!s are crystal clear!
   useEffect(() => {
     audioEngine.duckBgm(0, 0.12);
     return () => {
       playbackRef.current?.stop();
+      playbackElapsedRef.current = -1;
       audioEngine.duckBgm(1.0, 0.35);
     };
   }, []);
@@ -107,12 +99,29 @@ export function BeatGameHost({
     if (!game?.grooveId || !targetNotes.length) return;
     setIsReplaying(true);
     setReplayPct(0);
+    playbackElapsedRef.current = 0;
+
+    const playerReplayTracks = laneOrderedPlayers.map((p) => {
+      const res = resultsByPlayerId[p.id];
+      return {
+        events: res?.events || [],
+        number: p.number || 1,
+        pan: typeof crowdSlots[p.id]?.pan === 'number' ? crowdSlots[p.id].pan : 0,
+      };
+    });
+
     playbackRef.current?.play({
       grooveId: game.grooveId,
       notes: targetNotes,
       includeHeys: true,
+      crowdGain: 0.56,
+      playerReplayTracks,
+      onElapsed: (ms) => {
+        playbackElapsedRef.current = ms;
+      },
       onProgress: (p) => setReplayPct(p * 100),
       onComplete: () => {
+        playbackElapsedRef.current = -1;
         setIsReplaying(false);
         setReplayPct(-1);
       },
@@ -137,28 +146,44 @@ export function BeatGameHost({
     if (lastPhaseRef.current === key) return;
     lastPhaseRef.current = key;
 
-    // Stop any prior audio whenever switching phases
+    // Stop any prior audio & reset 3D sync clock whenever switching phases
     playbackRef.current?.stop();
+    playbackElapsedRef.current = -1;
     setIsReplaying(false);
     setReplayPct(-1);
     setNoteActive(null);
     setPlaybackPct(0);
 
     if (phase === 'listen' && game?.grooveId) {
+      playbackElapsedRef.current = 0;
       playbackRef.current?.play({
         grooveId: game.grooveId,
         notes: game.targetNotes || [],
         includeHeys: true,
+        crowdGain: 1.0,
+        onElapsed: (ms) => {
+          playbackElapsedRef.current = ms;
+        },
         onProgress: (p) => setPlaybackPct(p * 100),
         onNoteActive: (n) => setNoteActive(n),
+        onComplete: () => {
+          playbackElapsedRef.current = -1;
+        },
       });
     } else if (phase === 'tap' && game?.grooveId) {
       // ONLY K-pop music — zero crowd Hey!s, zero extra SFX!
+      playbackElapsedRef.current = 0;
       playbackRef.current?.play({
         grooveId: game.grooveId,
         notes: [],
         includeHeys: false,
+        onElapsed: (ms) => {
+          playbackElapsedRef.current = ms;
+        },
         onProgress: (p) => setPlaybackPct(p * 100),
+        onComplete: () => {
+          playbackElapsedRef.current = -1;
+        },
       });
     } else if (phase === 'reveal') {
       if (game?.revealAt && Date.now() + clockOffsetMs < game.revealAt && drumrollKeyRef.current !== key) {
@@ -200,8 +225,8 @@ export function BeatGameHost({
     else if (readyToken === 'GO!') audioEngine.playSfx('countdownGo');
   }, [phase, round, readyToken]);
 
-  // Auto-replay original sound when reveal drumroll finishes!
-  const isDrumrolling = phase === 'reveal' && game?.revealAt && nowMs < game.revealAt;
+  // Auto-replay concert (crowd original + each player's own voice & timing!) when drumroll ends
+  const isDrumrolling = phase === 'reveal' && Boolean(game?.revealAt) && nowMs < game.revealAt;
   useEffect(() => {
     if (phase !== 'reveal' || isDrumrolling) return;
     const key = `${round}_beat_reveal_done`;
@@ -225,8 +250,9 @@ export function BeatGameHost({
     }
   }, [game?.replaySeq, phase, isDrumrolling]);
 
-  // Keyboard / TV remote navigation
+  // Keyboard / TV remote navigation (locked strictly when a phone controller holds the crown!)
   useEffect(() => {
+    if (hasController) return;
     const onKey = (e) => {
       const k = e.key;
       if (phase === 'instructions') {
@@ -243,10 +269,11 @@ export function BeatGameHost({
       } else if (phase === 'reveal' && !isDrumrolling) {
         if (k === 'r' || k === 'R') {
           e.preventDefault();
-          startOriginalReplay();
+          onTriggerReplay ? onTriggerReplay() : startOriginalReplay();
         } else if (k === 'Enter' || k === ' ' || k === 'ArrowRight') {
           e.preventDefault();
           playbackRef.current?.stop();
+          playbackElapsedRef.current = -1;
           audioEngine.playSfx('click');
           onNextRound();
         }
@@ -274,12 +301,7 @@ export function BeatGameHost({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, isDrumrolling, finalFocusIdx, onInstructionNav, onNextRound, onPlayAgain, onBackToHub, onBackToLobby, game?.grooveId, targetNotes]);
-
-  const originalBars = useMemo(
-    () => buildVoiceMemoBars(targetNotes, WAVEFORM_BINS, BEAT_DURATION_MS),
-    [targetNotes]
-  );
+  }, [hasController, phase, isDrumrolling, finalFocusIdx, onInstructionNav, onTriggerReplay, onNextRound, onPlayAgain, onBackToHub, onBackToLobby, game?.grooveId, targetNotes]);
 
   const finalStandings = useMemo(() => {
     const arr = players
@@ -306,28 +328,43 @@ export function BeatGameHost({
     [finalStandings]
   );
 
+  const originalBars = useMemo(
+    () => buildVoiceMemoBars(targetNotes, Math.min(WAVEFORM_BINS, 48), BEAT_DURATION_MS),
+    [targetNotes]
+  );
+
+  const songBadgeInk = game?.grooveId === 'dreamyrnb' || game?.grooveColor === '#4F66B0' ? '#FFFFFF' : '#000000';
+  const lockedLabel = t('hostLockedBadge', { name: crownPlayer?.nickname || t('crownLeader') });
+
   // --- Phase 1: 3-Page Illustrated Instructions ---
   if (phase === 'instructions') {
     const slide = GUIDE_SLIDES[page] || GUIDE_SLIDES[0];
     return (
-      <div className="cg-host">
+      <div className={`cg-host ${hasController ? 'host-locked' : ''}`}>
         <header className="cg-topbar">
           <div className="cg-title-pill">
             <MascotFace ringColor="#000000" eyeColor="#000000" style={{ width: 28, height: 28 }} />
             <span>{lang === 'ko' ? '떼창 실화냐?!' : "Hey! You're Late!"}</span>
           </div>
           <div className="cg-step-pill">{t('colorGuideStep', { n: page + 1 })}</div>
-          <button
-            type="button"
-            id="beat-skip-btn"
-            className="cg-skip-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onInstructionNav('skip');
-            }}
-          >
-            {t('skipInstructions')} ⏭
-          </button>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 16, height: 12 }} />
+              <span>{lockedLabel}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              id="beat-skip-btn"
+              className="cg-skip-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onInstructionNav('skip');
+              }}
+            >
+              {t('skipInstructions')} ⏭
+            </button>
+          )}
         </header>
 
         <section key={page} className="cg-guide-card">
@@ -347,293 +384,314 @@ export function BeatGameHost({
         </section>
 
         <footer className="cg-guide-actions">
-          <button
-            type="button"
-            id="beat-guide-back-hub"
-            className="lobby-back-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onBackToHub();
-            }}
-          >
-            ← {t('backToHubBtn')}
-          </button>
-          <div className="cg-guide-actions-right">
-            <button
-              type="button"
-              id="beat-guide-prev-btn"
-              className="lobby-back-btn"
-              disabled={page === 0}
-              style={{ opacity: page === 0 ? 0.4 : 1 }}
-              onClick={() => onInstructionNav('prev')}
-            >
-              ← {t('prevStep')}
-            </button>
-            <button
-              type="button"
-              id="beat-guide-next-btn"
-              className="pill-btn cg-next-btn"
-              style={{ background: '#EF477A' }}
-              onClick={() => onInstructionNav('next')}
-            >
-              {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
-            </button>
-          </div>
+          {hasController ? (
+            <div className="host-control-pill" style={{ margin: '0 auto' }}>
+              <CrownIcon style={{ width: 16, height: 12 }} />
+              <span>{lockedLabel}</span>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                id="beat-guide-back-hub"
+                className="lobby-back-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onBackToHub();
+                }}
+              >
+                ← {t('backToHubBtn')}
+              </button>
+              <div className="cg-guide-actions-right">
+                <button
+                  type="button"
+                  id="beat-guide-prev-btn"
+                  className="lobby-back-btn"
+                  disabled={page === 0}
+                  style={{ opacity: page === 0 ? 0.4 : 1 }}
+                  onClick={() => onInstructionNav('prev')}
+                >
+                  ← {t('prevStep')}
+                </button>
+                <button
+                  type="button"
+                  id="beat-guide-next-btn"
+                  className="pill-btn cg-next-btn"
+                  style={{ background: '#EF477A' }}
+                  onClick={() => onInstructionNav('next')}
+                >
+                  {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
+                </button>
+              </div>
+            </>
+          )}
         </footer>
       </div>
     );
   }
 
-  // --- Phase 2: Round Groove Intro (2.2s) ---
-  if (phase === 'intro') {
-    return (
-      <div id="beat-intro-screen" className="cg-host cg-host--studio">
-        <div className="bg-stage-panel">
-          <span className="cg-round-badge">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F', color: game?.grooveId === 'dreamyrnb' ? '#FFFFFF' : '#000000' }}>
-            {lang === 'ko' ? game?.grooveKoName : game?.grooveName} • {game?.bpm} BPM
-          </span>
-          <h1 className="cg-countdown-label" style={{ fontSize: 'clamp(2.2rem, 5vw, 3.6rem)' }}>
-            {t('beatListenClosely')}
-          </h1>
-          <CrowdCheerSvg />
-        </div>
-      </div>
-    );
-  }
-
-  // --- Phase 3: Listen to K-Pop Song + Crowd Hey!s (7.0s) ---
-  if (phase === 'listen') {
-    const eqCount = 24;
-    const isHot = Boolean(noteActive);
-    const noteOffset = noteActive ? ((noteActive.noteMidi || 67) % 12) / 12 : 0.5;
-    const centerBar = Math.round(4 + noteOffset * (eqCount - 8));
-
-    return (
-      <div id="beat-listen-screen" className="cg-host cg-host--studio">
-        <header className="cg-pick-header">
-          <span className="cg-pick-round-pill">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <span className="cg-show-pill">{t('beatListenTitle')}</span>
-          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#F5831F', color: game?.grooveId === 'dreamyrnb' ? '#FFFFFF' : '#000000', fontSize: '0.84rem' }}>
-            {lang === 'ko' ? game?.grooveKoName : game?.grooveName}
-          </span>
-        </header>
-
-        <div className="bg-stage-panel">
-          <div className="bg-trumpet-stage">
-            <div className={`bg-trumpet-icon ${isHot ? 'bg-trumpet-icon--hot' : ''}`}>
-              <CrowdCheerSvg />
-            </div>
-            <div className="bg-eq-bars" aria-hidden="true">
-              {Array.from({ length: eqCount }).map((_, idx) => {
-                const dist = Math.abs(idx - centerBar);
-                const h = isHot
-                  ? Math.max(22, Math.round(98 - dist * 9 + Math.sin(nowMs / 45 + idx) * 14))
-                  : Math.round(14 + Math.abs(Math.sin(nowMs / 240 + idx * 0.7)) * 22);
-                return (
-                  <span
-                    key={idx}
-                    className={`bg-eq-bar ${isHot && dist < 8 ? 'bg-eq-bar--lit' : ''}`}
-                    style={{ height: `${h}%` }}
-                  />
-                );
-              })}
-            </div>
-            <span className={`bg-hey-pop ${isHot ? (noteActive?.isLong ? 'bg-hey-pop--long' : 'bg-hey-pop--active') : ''}`}>
-              {isHot ? (noteActive?.isLong ? t('beatHoldWord') : t('beatTapWord')) : 'HEY?'}
-            </span>
-          </div>
-
-          <div className="sg-show-bar" style={{ width: 'min(640px, 86vw)' }}>
-            <span className="cg-show-timer-num" style={{ minWidth: 42, textAlign: 'center' }}>
-              {Math.max(1, Math.ceil(((100 - playbackPct) / 100) * 7))}
-            </span>
-            <div className="cg-timer-bar-track" style={{ flex: 1 }}>
-              <div className="cg-timer-bar-fill" style={{ width: `${Math.max(0, Math.min(100, playbackPct))}%`, background: '#FFC82C' }} />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // --- Phase 4: Ready? -> 3, 2, 1, GO! ---
-  if (phase === 'ready') {
-    return (
-      <div id="beat-ready-screen" className="cg-host cg-host--studio">
-        <div className="bg-stage-panel">
-          <span className="cg-round-badge">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <div key={readyToken} className={`bg-ready-word ${readyToken === 'GO!' ? 'bg-ready-word--go' : ''}`}>
-            {readyToken === 'READY?' ? t('beatReadyWord') : readyToken === 'GO!' ? t('beatGoWord') : readyToken}
-          </div>
-          <p className="cg-pick-sub">{t('beatSilentHint')}</p>
-        </div>
-      </div>
-    );
-  }
-
-  // --- Phase 5: Tap Phase (7.0s — Base Beat Only!) ---
-  if (phase === 'tap') {
+  // --- Phase 2–6: Seamless Continuous 3D K-Pop Concert Arena! ---
+  if (phase !== 'final') {
+    const isHot = phase === 'listen' && Boolean(noteActive);
     const beatCount = game?.beatCount || 12;
     const beatPos = (playbackPct / 100) * beatCount;
-    const onBeat = (beatPos - Math.floor(beatPos)) < 0.24;
+    const onBeat = phase === 'tap' && (beatPos - Math.floor(beatPos)) < 0.24;
     const remSec = Math.max(0, Math.ceil(((100 - playbackPct) / 100) * 7));
+    const screenId =
+      phase === 'intro' ? 'beat-intro-screen' :
+      phase === 'listen' ? 'beat-listen-screen' :
+      phase === 'ready' ? 'beat-ready-screen' :
+      phase === 'tap' ? 'beat-tap-screen' :
+      'beat-reveal-screen';
 
     return (
-      <div id="beat-tap-screen" className="cg-host cg-host--studio">
-        <header className="cg-pick-header">
-          <span className="cg-pick-round-pill">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.05rem, 2.2vw, 1.55rem)', textAlign: 'center' }}>
-            {t('beatTapTitle')}
-          </span>
-          <span className="bg-groove-badge" style={{ background: game?.grooveColor || '#7AC79B', fontSize: '0.84rem' }}>
-            {game?.bpm || 103} BPM
-          </span>
+      <div
+        id={screenId}
+        className={`bg-concert-shell ${hasController ? 'host-locked' : ''}`}
+      >
+        {/* Full-viewport persistent 3D K-Pop Arena with 300 fans & exact ilo ocio ARMY-bomb lightsticks */}
+        <Suspense fallback={<div className="bg-concert-loading" />}>
+          <ConcertStage3D
+            players={players}
+            crowdSlots={crowdSlots}
+            phase={phase}
+            isDrumrolling={isDrumrolling}
+            songColor={game?.grooveColor || '#EF477A'}
+            bpm={game?.bpm || 132}
+            targetNotes={targetNotes}
+            roundResults={roundResults}
+            playbackElapsedRef={playbackElapsedRef}
+            beatLivePressRef={beatLivePressRef}
+          />
+        </Suspense>
+
+        {/* Subtle dim scrim only during Ready / Drumroll so 3D arena still breathes behind */}
+        {(phase === 'ready' || isDrumrolling) && <div className="bg-concert-scrim" aria-hidden="true" />}
+
+        {/* Floating Top Broadcast HUD */}
+        <header className="bg-concert-hud">
+          <div className="bg-concert-hud-left">
+            <span className="cg-pick-round-pill">{t('roundLabel', { n: round, total: totalRounds })}</span>
+            <span
+              className="bg-groove-badge"
+              style={{ background: game?.grooveColor || '#F5831F', color: songBadgeInk, fontSize: '0.84rem' }}
+            >
+              {lang === 'ko' ? game?.grooveKoName : game?.grooveName} • {game?.bpm || 132} BPM
+            </span>
+          </div>
+
+          <div className="bg-concert-hud-center">
+            {phase === 'listen' && (
+              <span className={`bg-hey-pop ${isHot ? (noteActive?.isLong ? 'bg-hey-pop--long' : 'bg-hey-pop--active') : ''}`}>
+                {isHot ? (noteActive?.isLong ? t('beatHoldWord') : t('beatTapWord')) : t('beatListenTitle')}
+              </span>
+            )}
+            {phase === 'tap' && (
+              <span className={`bg-tap-hud-pill ${onBeat ? 'bg-tap-hud-pill--beat' : ''}`}>
+                {t('beatSilentHint')}
+              </span>
+            )}
+            {phase === 'reveal' && !isDrumrolling && (
+              <span className="bg-reveal-hud-title">{t('beatRevealTitle')}</span>
+            )}
+          </div>
+
+          <div className="bg-concert-hud-right">
+            {(phase === 'listen' || phase === 'tap') && (
+              <div className="bg-concert-timer-box">
+                <span className={`bg-concert-timer-num ${phase === 'tap' && onBeat ? 'bg-concert-timer-num--beat' : ''}`}>
+                  {Math.max(phase === 'listen' ? 1 : 0, remSec)}
+                </span>
+                <div className="bg-concert-progress-track">
+                  <div
+                    className="bg-concert-progress-fill"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, playbackPct))}%`,
+                      background: phase === 'listen' ? '#FFC82C' : '#7AC79B',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {phase === 'reveal' && !isDrumrolling && (
+              hasController ? (
+                <div className="bg-concert-ctrl-cluster">
+                  {isReplaying && (
+                    <span className="bg-replay-pill-live">▶ {t('beatPlayingOriginal')}</span>
+                  )}
+                  <div className="host-control-pill">
+                    <CrownIcon style={{ width: 16, height: 12 }} />
+                    <span>{lockedLabel}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-concert-ctrl-cluster">
+                  <button
+                    type="button"
+                    id="beat-replay-btn"
+                    className={`bg-replay-btn ${isReplaying ? 'bg-replay-btn--playing' : ''}`}
+                    onClick={() => startOriginalReplay()}
+                  >
+                    {isReplaying ? `▶ ${t('beatPlayingOriginal')}` : `🔊 ${t('beatReplayBtn')}`}
+                  </button>
+                  <button
+                    type="button"
+                    id="beat-next-round-btn"
+                    className="pill-btn cg-next-btn"
+                    style={{ padding: '10px 20px', fontSize: '0.95rem' }}
+                    onClick={() => {
+                      playbackRef.current?.stop();
+                      playbackElapsedRef.current = -1;
+                      audioEngine.playSfx('click');
+                      onNextRound();
+                    }}
+                  >
+                    {round < totalRounds
+                      ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
+                      : `${t('seeFinalBtn')} →`}
+                  </button>
+                </div>
+              )
+            )}
+          </div>
         </header>
 
-        <div className="bg-stage-panel">
-          <div className={`bg-beat-pulse-ring ${onBeat ? 'bg-beat-pulse-ring--beat' : ''}`}>
-            <span className="cg-show-timer-num" style={{ fontSize: '3.6rem' }}>{remSec}</span>
+        {/* Floating Intro Title Banner (upper stage sky) */}
+        {phase === 'intro' && (
+          <div className="bg-concert-overlay-center">
+            <h1 className="cg-countdown-label bg-concert-hero-word">
+              {t('beatListenClosely')}
+            </h1>
+            <p className="bg-concert-hero-sub">{t('beatListenTvSub')}</p>
           </div>
+        )}
 
-          <div className="sg-show-bar" style={{ width: 'min(640px, 86vw)' }}>
-            <div className="cg-timer-bar-track" style={{ flex: 1 }}>
-              <div className="cg-timer-bar-fill" style={{ width: `${Math.max(0, Math.min(100, playbackPct))}%`, background: '#7AC79B' }} />
+        {/* Ready? -> 3 -> 2 -> 1 -> GO! Floating Cue */}
+        {phase === 'ready' && (
+          <div className="bg-concert-overlay-center">
+            <div key={readyToken} className={`bg-ready-word ${readyToken === 'GO!' ? 'bg-ready-word--go' : ''}`}>
+              {readyToken === 'READY?' ? t('beatReadyWord') : readyToken === 'GO!' ? t('beatGoWord') : readyToken}
             </div>
+            <p className="bg-concert-hero-sub">{t('beatSilentHint')}</p>
           </div>
+        )}
 
-          <p className="cg-pick-sub" style={{ maxWidth: 520 }}>{t('beatSilentHint')}</p>
-        </div>
-
-        <footer className="cg-pick-roster">
-          {players.map((p) => {
-            const c = getPlayerColor(p.colorIndex);
-            return (
-              <div key={p.id} className="cg-status-card">
-                <div className="cg-status-player">
-                  <span className="player-chip-num" style={{ background: c ? c.hex : '#FFF', color: c ? c.text : '#000', flexShrink: 0 }}>
-                    {p.number}
-                  </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {p.nickname}
-                  </span>
-                </div>
-                <span className="cg-status-badge">{t('statusTapping')}</span>
-              </div>
-            );
-          })}
-        </footer>
-      </div>
-    );
-  }
-
-  // --- Phase 6: REVEAL (Drumroll -> Horizontally Split Voice-Memo Waveforms!) ---
-  if (phase === 'reveal') {
-    if (isDrumrolling) {
-      return (
-        <div id="beat-reveal-screen" className="cg-host cg-reveal-screen">
-          <header className="cg-reveal-header" style={{ flexDirection: 'column', gap: 4 }}>
-            <span className="cg-reveal-round-tag">{t('roundLabel', { n: round, total: totalRounds })}</span>
-            <h1 className="cg-reveal-title">{t('beatRevealTitle')}</h1>
-          </header>
-
-          <div id="beat-drumroll-box" className="bg-stage-panel">
-            <div className="bg-eq-bars" style={{ maxWidth: 660 }}>
-              {Array.from({ length: 32 }).map((_, idx) => {
-                const h = Math.round(18 + Math.abs(Math.sin(nowMs / 65 + idx * 0.65)) * 78);
+        {/* Reveal Drumroll Floating Banner */}
+        {isDrumrolling && (
+          <div id="beat-drumroll-box" className="bg-concert-overlay-center">
+            <div className="bg-eq-bars bg-drumroll-eq">
+              {Array.from({ length: 24 }).map((_, idx) => {
+                const h = Math.round(20 + Math.abs(Math.sin(nowMs / 65 + idx * 0.65)) * 78);
                 return <span key={idx} className="bg-eq-bar bg-eq-bar--lit" style={{ height: `${h}%` }} />;
               })}
             </div>
             <span className="cg-drumroll-pill">{t('drumrollBanner')}</span>
           </div>
+        )}
 
-          <footer className="cg-reveal-footer"><span /></footer>
-        </div>
-      );
-    }
-
-    return (
-      <div id="beat-reveal-screen" className="cg-host cg-reveal-screen">
-        <header className="cg-reveal-header" style={{ flexDirection: 'column', gap: 6 }}>
-          <span className="cg-reveal-round-tag">{t('roundLabel', { n: round, total: totalRounds })}</span>
-          <h1 className="cg-reveal-title">{t('beatRevealTitle')}</h1>
-        </header>
-
-        <section id="beat-tracks-stack" className="bg-tracks-stack">
-          {/* Top Row: ORIGINAL */}
-          <div id="beat-track-original" className="bg-track-row bg-track-row--original">
-            <div className="bg-track-meta" style={{ background: '#FFC82C', color: '#0F172A' }}>
-              <div className="bg-track-meta-left">
-                <span className="bg-track-rank" style={{ background: '#000', color: '#FFC82C' }}>★</span>
-                <span className="bg-track-name">{t('beatOriginalTrack')}</span>
-              </div>
-              <span className="bg-track-pts" style={{ color: '#0F172A' }}>
-                {targetNotes.length} {lang === 'ko' ? '회' : 'heys'}
-              </span>
+        {/* Subtle Replay Timeline Ribbon above Bottom Split Podium */}
+        {phase === 'reveal' && !isDrumrolling && (
+          <div className="bg-concert-replay-strip" aria-hidden="true">
+            <span className="bg-replay-strip-label">★ {t('beatOriginalTrack')}</span>
+            <div className="bg-replay-strip-wave">
+              {originalBars.map((h, i) => (
+                <span
+                  key={i}
+                  className="bg-memo-bar"
+                  style={{
+                    height: `${Math.max(12, Math.round(h * 100))}%`,
+                    backgroundColor: h > 0.14 ? '#FFC82C' : 'rgba(255,255,255,0.22)',
+                  }}
+                />
+              ))}
+              {replayPct >= 0 && replayPct <= 100 && (
+                <span className="bg-playhead" style={{ left: `${replayPct.toFixed(2)}%` }} />
+              )}
             </div>
-            <MemoWaveform bars={originalBars} color="#FFC82C" playheadPct={replayPct} />
           </div>
+        )}
 
-          {/* Ranked Player Rows: BEST (#1) at top -> WORST (#N) at bottom */}
-          {roundResults.map((item) => {
-            const pc = getPlayerColor(item.colorIndex);
-            const playerHex = pc ? pc.hex : '#F5831F';
-            const ink = pc ? pc.text : '#FFFFFF';
-            const bars = buildVoiceMemoBars(item.events || [], WAVEFORM_BINS, BEAT_DURATION_MS);
+        {/* Bottom Split Podium Bar — Spliced identically to the invisible 3D audience lanes! */}
+        {phase === 'reveal' && !isDrumrolling && (
+          <footer
+            id="beat-split-podium"
+            className="bg-split-podium"
+            style={{ gridTemplateColumns: `repeat(${Math.max(1, laneOrderedPlayers.length)}, minmax(0, 1fr))` }}
+          >
+            {laneOrderedPlayers.map((p) => {
+              const item = resultsByPlayerId[p.id] || {
+                playerId: p.id,
+                nickname: p.nickname,
+                number: p.number,
+                colorIndex: p.colorIndex,
+                rank: laneOrderedPlayers.length,
+                accuracyPct: 0,
+                roundPoints: 0,
+              };
+              const pc = getPlayerColor(item.colorIndex);
+              const playerHex = pc ? pc.hex : '#EF477A';
+              const ink = pc ? pc.text : '#FFFFFF';
+              const isWinner = item.rank === 1;
 
-            return (
-              <div
-                key={item.playerId}
-                data-rank={item.rank}
-                data-player-id={item.playerId}
-                className="bg-track-row"
-              >
-                <div className="bg-track-meta" style={{ background: playerHex, color: ink }}>
-                  <div className="bg-track-meta-left">
-                    <span className="bg-track-rank">
-                      {item.rank === 1 && <CrownIcon style={{ width: 16, height: 12, marginRight: 3, verticalAlign: '-1px' }} />}
+              return (
+                <div
+                  key={p.id}
+                  data-rank={item.rank}
+                  data-player-id={p.id}
+                  data-lane-index={crowdSlots[p.id]?.laneIndex ?? 0}
+                  className={`bg-split-lane ${isWinner ? 'bg-split-lane--winner' : ''}`}
+                  style={{ backgroundColor: playerHex, color: ink }}
+                >
+                  <div className="bg-split-rank-row">
+                    <span className={`bg-split-rank-badge ${isWinner ? 'bg-split-rank-badge--gold' : ''}`}>
+                      {isWinner && <CrownIcon style={{ width: 16, height: 12, marginRight: 4, verticalAlign: '-1px' }} />}
                       #{item.rank}
                     </span>
-                    <span className="bg-track-name">{item.nickname}</span>
                   </div>
-                  <div className="bg-track-score">
-                    <span className="bg-track-pct">{item.accuracyPct.toFixed(1)}%</span>
-                    <span className="bg-track-pts">+{item.roundPoints} {t('ptsUnit')}</span>
+
+                  <div className="bg-split-player-row">
+                    <span
+                      className="player-chip-num bg-split-num"
+                      style={{
+                        background: 'rgba(255,255,255,0.92)',
+                        color: '#000000',
+                        borderColor: '#000000',
+                      }}
+                    >
+                      {p.number}
+                    </span>
+                    <span className="bg-split-name">{p.nickname}</span>
+                  </div>
+
+                  <div className="bg-split-score-row">
+                    <span className="bg-split-pct">{Number(item.accuracyPct || 0).toFixed(1)}%</span>
+                    <span className="bg-split-pts">+{item.roundPoints || 0} {t('ptsUnit')}</span>
                   </div>
                 </div>
-                <MemoWaveform bars={bars} color={playerHex} playheadPct={replayPct} />
-              </div>
-            );
-          })}
-        </section>
+              );
+            })}
+          </footer>
+        )}
 
-        <footer className="cg-reveal-footer">
-          <button
-            type="button"
-            id="beat-replay-btn"
-            className={`bg-replay-btn ${isReplaying ? 'bg-replay-btn--playing' : ''}`}
-            onClick={() => {
-              startOriginalReplay();
-            }}
-          >
-            {isReplaying ? `▶ ${t('beatPlayingOriginal')}` : `🔊 ${t('beatReplayBtn')}`}
-          </button>
-
-          <button
-            type="button"
-            id="beat-next-round-btn"
-            className="pill-btn cg-next-btn"
-            onClick={() => {
-              playbackRef.current?.stop();
-              audioEngine.playSfx('click');
-              onNextRound();
-            }}
-          >
-            {round < totalRounds
-              ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
-              : `${t('seeFinalBtn')} →`}
-          </button>
-        </footer>
+        {/* Quiet color legend chips during Tap so everyone immediately matches their lightstick color */}
+        {phase === 'tap' && (
+          <footer className="bg-tap-legend-strip">
+            {laneOrderedPlayers.map((p) => {
+              const pc = getPlayerColor(p.colorIndex);
+              return (
+                <div
+                  key={p.id}
+                  className="bg-tap-legend-chip"
+                  style={{ backgroundColor: pc ? pc.hex : '#EF477A', color: pc ? pc.text : '#FFFFFF' }}
+                >
+                  <span className="bg-tap-legend-num">{p.number}</span>
+                  <span className="bg-tap-legend-name">{p.nickname}</span>
+                </div>
+              );
+            })}
+          </footer>
+        )}
       </div>
     );
   }
@@ -643,7 +701,7 @@ export function BeatGameHost({
   const totalFinal = finalPodiumOrder.length;
 
   return (
-    <div id="beat-final-screen" className="cg-host cg-final-screen">
+    <div id="beat-final-screen" className={`cg-host cg-final-screen ${hasController ? 'host-locked' : ''}`}>
       <header className="cg-final-header">
         <span className="cg-final-badge">
           <CrownIcon style={{ width: 18, height: 14, verticalAlign: '-2px', marginRight: 6 }} />
@@ -727,7 +785,7 @@ export function BeatGameHost({
                 padding: '2px 7px',
                 borderRadius: 6,
                 background: rh.grooveColor || '#EF477A',
-                color: '#000000',
+                color: rh.grooveId === 'dreamyrnb' || rh.grooveColor === '#4F66B0' ? '#FFFFFF' : '#000000',
                 fontWeight: 900,
                 fontSize: '0.76rem',
                 border: '2px solid #000',
@@ -744,42 +802,51 @@ export function BeatGameHost({
       </div>
 
       <footer className="cg-final-actions">
-        <button
-          type="button"
-          id="beat-play-again-btn"
-          className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(0)}
-          onClick={() => {
-            audioEngine.playSfx('startPress');
-            onPlayAgain();
-          }}
-        >
-          {t('playAgainBtn')}
-        </button>
-        <button
-          type="button"
-          id="beat-back-hub-btn"
-          className={`lobby-back-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(1)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToHub();
-          }}
-        >
-          {t('backToHubBtn')}
-        </button>
-        <button
-          type="button"
-          id="beat-back-lobby-btn"
-          className={`lobby-back-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(2)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToLobby();
-          }}
-        >
-          ← {t('backToLobbyBtn')}
-        </button>
+        {hasController ? (
+          <div className="host-control-pill">
+            <CrownIcon style={{ width: 16, height: 12 }} />
+            <span>{lockedLabel}</span>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              id="beat-play-again-btn"
+              className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(0)}
+              onClick={() => {
+                audioEngine.playSfx('startPress');
+                onPlayAgain();
+              }}
+            >
+              {t('playAgainBtn')}
+            </button>
+            <button
+              type="button"
+              id="beat-back-hub-btn"
+              className={`lobby-back-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(1)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToHub();
+              }}
+            >
+              {t('backToHubBtn')}
+            </button>
+            <button
+              type="button"
+              id="beat-back-lobby-btn"
+              className={`lobby-back-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(2)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToLobby();
+              }}
+            >
+              ← {t('backToLobbyBtn')}
+            </button>
+          </>
+        )}
       </footer>
     </div>
   );

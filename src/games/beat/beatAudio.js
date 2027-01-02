@@ -660,8 +660,147 @@ export function scheduleCrowdHey(ctx, vocalBus, reverbBus, startTime, durationSe
   }
 }
 
+// --- 8 Distinct Solo Player "Hey!" Voice Profiles (different gender, pitch & formant timbre!) ---
+export const PLAYER_VOICE_PROFILES = [
+  { label: 'M-Baritone', pitchOffset: -7, formantScale: 0.84, bright: 1.0 },
+  { label: 'F-Soprano', pitchOffset: 12, formantScale: 1.22, bright: 1.15 },
+  { label: 'M-Tenor', pitchOffset: -2, formantScale: 0.96, bright: 1.08 },
+  { label: 'F-Alto', pitchOffset: 5, formantScale: 1.12, bright: 1.02 },
+  { label: 'M-Bass', pitchOffset: -12, formantScale: 0.78, bright: 0.95 },
+  { label: 'F-Pop', pitchOffset: 9, formantScale: 1.18, bright: 1.18 },
+  { label: 'M-Bright', pitchOffset: 2, formantScale: 1.01, bright: 1.12 },
+  { label: 'F-Sweet', pitchOffset: 15, formantScale: 1.26, bright: 1.2 },
+];
+
+export function schedulePlayerSoloHey(
+  ctx,
+  vocalBus,
+  reverbBus,
+  startTime,
+  durationSec,
+  playerNumber = 1,
+  panValue = 0,
+  baseRootMidi = 65,
+  isLong = false
+) {
+  const dur = Math.max(0.11, durationSec);
+  const profile = PLAYER_VOICE_PROFILES[(Math.max(1, playerNumber) - 1) % PLAYER_VOICE_PROFILES.length];
+  const noiseBuf = getNoiseBuffer(ctx);
+  const targetHz = midiToHz(baseRootMidi + profile.pitchOffset);
+  const fs = profile.formantScale;
+
+  // Breath "[h]" attack
+  const hDur = isLong ? 0.048 : 0.03;
+  const hSrc = ctx.createBufferSource();
+  hSrc.buffer = noiseBuf;
+  const hBp = ctx.createBiquadFilter();
+  hBp.type = 'bandpass';
+  hBp.frequency.setValueAtTime(1850 * fs, startTime);
+  hBp.Q.value = 1.6;
+  const hG = ctx.createGain();
+  hG.gain.setValueAtTime(0.0001, startTime);
+  hG.gain.linearRampToValueAtTime(0.09, startTime + 0.008);
+  hG.gain.exponentialRampToValueAtTime(0.0001, startTime + hDur);
+  hSrc.connect(hBp);
+  hBp.connect(hG);
+
+  // Expressive solo glottal source
+  const glottalBus = ctx.createGain();
+  const o1 = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  o1.type = 'sawtooth';
+  o2.type = 'triangle';
+  o1.frequency.setValueAtTime(targetHz * 0.90, startTime);
+  o1.frequency.exponentialRampToValueAtTime(targetHz, startTime + 0.035);
+  o2.frequency.setValueAtTime(targetHz * 0.90, startTime);
+  o2.frequency.exponentialRampToValueAtTime(targetHz, startTime + 0.035);
+
+  if (dur > 0.14) {
+    const dropAt = startTime + dur * 0.8;
+    o1.frequency.setValueAtTime(targetHz, dropAt);
+    o1.frequency.exponentialRampToValueAtTime(targetHz * (isLong ? 0.955 : 0.92), startTime + dur);
+    o2.frequency.setValueAtTime(targetHz, dropAt);
+    o2.frequency.exponentialRampToValueAtTime(targetHz * (isLong ? 0.955 : 0.92), startTime + dur);
+  }
+  if (dur > 0.25) {
+    const lfo = ctx.createOscillator();
+    const lfoG = ctx.createGain();
+    lfo.frequency.setValueAtTime(5.6 + ((playerNumber % 3) * 0.45), startTime);
+    lfoG.gain.setValueAtTime(0.0001, startTime);
+    lfoG.gain.linearRampToValueAtTime(targetHz * 0.017, startTime + 0.12);
+    lfo.connect(lfoG);
+    lfoG.connect(o1.frequency);
+    lfoG.connect(o2.frequency);
+    lfo.start(startTime);
+    lfo.stop(startTime + dur + 0.04);
+  }
+
+  const vBreath = ctx.createBufferSource();
+  vBreath.buffer = noiseBuf;
+  vBreath.loop = true;
+  const vbG = ctx.createGain();
+  vbG.gain.value = 0.07;
+  vBreath.connect(vbG);
+  vbG.connect(glottalBus);
+  o1.connect(glottalBus);
+  o2.connect(glottalBus);
+
+  // Clear solo [e] -> [ɪ] diphthong formants
+  const sweepStart = startTime + Math.min(0.055, dur * 0.18);
+  const sweepEnd = startTime + Math.min(dur * 0.9, isLong ? dur * 0.72 : dur * 0.82);
+  const voiceOut = ctx.createGain();
+  voiceOut.gain.setValueAtTime(0.0001, startTime);
+  voiceOut.gain.linearRampToValueAtTime(0.28, startTime + 0.02);
+  voiceOut.gain.setValueAtTime(0.25, Math.max(startTime + 0.024, startTime + dur - 0.04));
+  voiceOut.gain.exponentialRampToValueAtTime(0.0001, startTime + dur + 0.025);
+
+  [
+    { f0: 540 * fs, f1: 380 * fs, q: 5.0, g: 1.0 },
+    { f0: 1840 * fs, f1: 2360 * fs, q: 6.8, g: 0.72 * profile.bright },
+    { f0: 2790 * fs, f1: 2900 * fs, q: 8.2, g: 0.36 * profile.bright },
+  ].forEach((fm) => {
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = fm.q;
+    bp.frequency.setValueAtTime(fm.f0, startTime);
+    bp.frequency.setValueAtTime(fm.f0, sweepStart);
+    bp.frequency.exponentialRampToValueAtTime(fm.f1, Math.max(sweepStart + 0.028, sweepEnd));
+    const fg = ctx.createGain();
+    fg.gain.value = fm.g;
+    glottalBus.connect(bp);
+    bp.connect(fg);
+    fg.connect(voiceOut);
+  });
+  hG.connect(voiceOut);
+
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (pan) {
+    pan.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, panValue)), startTime);
+    voiceOut.connect(pan);
+    pan.connect(vocalBus);
+    if (reverbBus) {
+      const rs = ctx.createGain();
+      rs.gain.value = 0.24;
+      pan.connect(rs);
+      rs.connect(reverbBus);
+    }
+  } else {
+    voiceOut.connect(vocalBus);
+    if (reverbBus) voiceOut.connect(reverbBus);
+  }
+
+  hSrc.start(startTime);
+  hSrc.stop(startTime + hDur + 0.02);
+  vBreath.start(startTime);
+  vBreath.stop(startTime + dur + 0.04);
+  o1.start(startTime);
+  o2.start(startTime);
+  o1.stop(startTime + dur + 0.04);
+  o2.stop(startTime + dur + 0.04);
+}
+
 /**
- * Sample-accurate 7.0s K-Pop Base Music + optional 12-Voice Crowd Cheering "Hey!" playback session.
+ * Sample-accurate 7.0s K-Pop Base Music + optional 12-Voice Crowd Cheering "Hey!" + per-player solo voices!
  * Connects through mastering compressor & stereo stadium reverb straight to `audioEngine.masterGain`.
  */
 export class BeatPlaybackSession {
@@ -672,7 +811,18 @@ export class BeatPlaybackSession {
     this._active = false;
   }
 
-  play({ grooveId, notes = [], includeTrumpet = true, includeHeys, onProgress, onNoteActive, onComplete }) {
+  play({
+    grooveId,
+    notes = [],
+    includeTrumpet = true,
+    includeHeys,
+    crowdGain = 1.0,
+    playerReplayTracks = [],
+    onProgress,
+    onElapsed,
+    onNoteActive,
+    onComplete,
+  }) {
     this.stop();
     const playHeys = includeHeys !== undefined ? includeHeys : includeTrumpet;
 
@@ -685,6 +835,7 @@ export class BeatPlaybackSession {
         const elapsedMs = performance.now() - start;
         const p = Math.max(0, Math.min(1, elapsedMs / BEAT_DURATION_MS));
         onProgress?.(p, elapsedMs);
+        onElapsed?.(elapsedMs);
         const curNote = playHeys ? notes.find((n) => elapsedMs >= n.startMs && elapsedMs <= n.endMs) || null : null;
         onNoteActive?.(curNote);
         if (elapsedMs >= BEAT_DURATION_MS) {
@@ -698,7 +849,9 @@ export class BeatPlaybackSession {
       return;
     }
 
-    // Master output bus with warm pop compression + cached stereo stadium reverb
+    const song = KPOP_SONGS.find((s) => s.id === grooveId) || KPOP_SONGS[0];
+
+    // Master output bus with warm pop compression + isolated session stadium reverb
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(0.95, ctx.currentTime);
     const comp = ctx.createDynamicsCompressor();
@@ -722,8 +875,12 @@ export class BeatPlaybackSession {
     musicBus.connect(comp);
 
     const vocalBus = ctx.createGain();
-    vocalBus.gain.setValueAtTime(1.0, ctx.currentTime);
+    vocalBus.gain.setValueAtTime(Math.max(0, Math.min(1.5, crowdGain)), ctx.currentTime);
     vocalBus.connect(comp);
+
+    const soloBus = ctx.createGain();
+    soloBus.gain.setValueAtTime(0.92, ctx.currentTime);
+    soloBus.connect(comp);
 
     this._gain = bus;
     this._active = true;
@@ -735,11 +892,34 @@ export class BeatPlaybackSession {
       for (const n of notes) {
         const s = t0 + n.startMs / 1000;
         const durSec = (n.endMs - n.startMs) / 1000;
-        // Gently duck music bed under crowd cheers so every short/long "Hey!" cuts through cleanly!
-        musicBus.gain.setTargetAtTime(0.74, s, 0.02);
+        musicBus.gain.setTargetAtTime(0.76, s, 0.02);
         musicBus.gain.setTargetAtTime(1.0, s + durSec, 0.09);
 
-        scheduleCrowdHey(ctx, vocalBus, reverbSend, s, durSec, n.noteMidi || 65, Boolean(n.isLong || durSec >= 0.34));
+        scheduleCrowdHey(ctx, vocalBus, reverbSend, s, durSec, n.noteMidi || song.keyRootMidi, Boolean(n.isLong || durSec >= 0.34));
+      }
+    }
+
+    // In Result Replay: every player shouts their OWN distinct voice whenever THEIR avatar moved!
+    if (Array.isArray(playerReplayTracks) && playerReplayTracks.length > 0) {
+      for (const tr of playerReplayTracks) {
+        const events = Array.isArray(tr.events) ? tr.events : [];
+        const pNum = tr.number || 1;
+        const pan = typeof tr.pan === 'number' ? tr.pan : 0;
+        for (const ev of events) {
+          const s = t0 + Math.max(0, ev.startMs) / 1000;
+          const durSec = Math.max(0.11, (ev.endMs - ev.startMs) / 1000);
+          schedulePlayerSoloHey(
+            ctx,
+            soloBus,
+            reverbSend,
+            s,
+            durSec,
+            pNum,
+            pan,
+            song.keyRootMidi,
+            durSec >= 0.34
+          );
+        }
       }
     }
 
@@ -748,6 +928,7 @@ export class BeatPlaybackSession {
       const elapsedMs = Math.max(0, (ctx.currentTime - t0) * 1000);
       const progress = Math.max(0, Math.min(1, elapsedMs / BEAT_DURATION_MS));
       onProgress?.(progress, elapsedMs);
+      onElapsed?.(elapsedMs);
       if (playHeys) {
         const activeNote = notes.find((n) => elapsedMs >= n.startMs && elapsedMs <= n.endMs) || null;
         onNoteActive?.(activeNote);

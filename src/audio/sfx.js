@@ -629,5 +629,149 @@ export const SFX = {
       osc2.stop(baseTime + 0.9);
     });
   },
-};
 
+  // --- Angle Round 5 Realistic Chaos Interruption SFX ---
+  gooSplash(ctx, dest) {
+    // Thick wet impact splat + descending lowpass bubble squelch + tiny droplet pops
+    playNoise(ctx, dest, { duration: 0.24, gain: 0.24, freq: 640, type: 'bandpass', q: 0.9 });
+    playTone(ctx, dest, { type: 'sine', freq: 240, endFreq: 72, duration: 0.22, gain: 0.34, attack: 0.004 });
+    [0.05, 0.11, 0.17, 0.23].forEach((off, i) => {
+      playTone(ctx, dest, {
+        type: 'sine',
+        freq: 360 + i * 115,
+        endFreq: 690 + i * 95,
+        start: off,
+        duration: 0.075,
+        gain: 0.11,
+        attack: 0.005,
+      });
+    });
+  },
+
+  gooSlideOff(ctx, dest) {
+    playTone(ctx, dest, { type: 'sine', freq: 440, endFreq: 95, duration: 0.58, gain: 0.16, attack: 0.04 });
+    playNoise(ctx, dest, { duration: 0.52, gain: 0.09, freq: 520, type: 'bandpass', q: 1.5 });
+    playTone(ctx, dest, { type: 'sine', freq: 310, endFreq: 180, start: 0.24, duration: 0.14, gain: 0.09 });
+  },
+
+  theaterFootsteps(ctx, dest) {
+    // Muffled cinema carpet footsteps + low projector fan ambience
+    [0.12, 0.58, 1.05, 1.55, 2.08].forEach((t, i) => {
+      playTone(ctx, dest, {
+        type: 'sine',
+        freq: 92 + (i % 2) * 8,
+        endFreq: 42,
+        start: t,
+        duration: 0.14,
+        gain: 0.16,
+        attack: 0.008,
+      });
+      playNoise(ctx, dest, { start: t, duration: 0.09, gain: 0.06, freq: 420, type: 'lowpass' });
+    });
+    playNoise(ctx, dest, { duration: 2.2, gain: 0.025, freq: 260, type: 'bandpass', q: 0.7 });
+  },
+
+  theaterAngryCrowd(ctx, dest) {
+    // Multi-voice irritated cinema audience: low groans, "Shhh!" hisses, annoyed murmurs, cough
+    const baseTime = now(ctx);
+    // "Hey! Sit down!" low murmur formant swells
+    [
+      { start: 0.15, f0: 145, f1: 112, dur: 0.38, g: 0.11 },
+      { start: 0.42, f0: 210, f1: 165, dur: 0.34, g: 0.095 },
+      { start: 0.85, f0: 132, f1: 102, dur: 0.46, g: 0.115 },
+      { start: 1.4, f0: 248, f1: 188, dur: 0.32, g: 0.09 },
+      { start: 1.95, f0: 158, f1: 118, dur: 0.44, g: 0.11 },
+      { start: 2.55, f0: 192, f1: 140, dur: 0.36, g: 0.095 },
+    ].forEach((v) => {
+      const osc = ctx.createOscillator();
+      const bp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(v.f0, baseTime + v.start);
+      osc.frequency.linearRampToValueAtTime(v.f1, baseTime + v.start + v.dur);
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(v.f0 * 3.8, baseTime + v.start);
+      bp.Q.value = 3.2;
+      g.gain.setValueAtTime(0.0001, baseTime + v.start);
+      g.gain.linearRampToValueAtTime(v.g, baseTime + v.start + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, baseTime + v.start + v.dur);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      osc.start(baseTime + v.start);
+      osc.stop(baseTime + v.start + v.dur + 0.03);
+    });
+    // Realistic "Shhhh!" hisses
+    [0.55, 1.65, 2.85].forEach((s) => {
+      playNoise(ctx, dest, { start: s, duration: 0.42, gain: 0.075, freq: 3400, type: 'bandpass', q: 1.8 });
+    });
+    // Indignant throat clear / cough
+    playNoise(ctx, dest, { start: 1.18, duration: 0.09, gain: 0.12, freq: 1100, type: 'bandpass', q: 1.2 });
+    playNoise(ctx, dest, { start: 1.31, duration: 0.11, gain: 0.1, freq: 950, type: 'bandpass', q: 1.3 });
+  },
+
+  theaterRunOut(ctx, dest) {
+    // Startled gasp + hurried receding footsteps
+    playNoise(ctx, dest, { duration: 0.12, gain: 0.09, freq: 2100, type: 'bandpass', q: 1.6 });
+    [0.12, 0.24, 0.36, 0.49, 0.63, 0.78].forEach((t, i) => {
+      const fade = Math.max(0.04, 0.16 * (1 - i * 0.13));
+      playTone(ctx, dest, { type: 'sine', freq: 108, endFreq: 48, start: t, duration: 0.09, gain: fade, attack: 0.004 });
+      playNoise(ctx, dest, { start: t, duration: 0.06, gain: fade * 0.45, freq: 520, type: 'lowpass' });
+    });
+  },
+
+  lcdCrackImpact(ctx, dest) {
+    // Crisp glass crack snap + high-voltage IPS glitch zap + brief electric hum
+    playNoise(ctx, dest, { duration: 0.09, gain: 0.28, freq: 4200, type: 'highpass', q: 0.8 });
+    playTone(ctx, dest, { type: 'sawtooth', freq: 980, endFreq: 140, duration: 0.14, gain: 0.16, attack: 0.002 });
+    playNoise(ctx, dest, { start: 0.06, duration: 0.18, gain: 0.14, freq: 2600, type: 'bandpass', q: 2.2 });
+    playTone(ctx, dest, { type: 'square', freq: 120, endFreq: 60, start: 0.05, duration: 0.45, gain: 0.06, attack: 0.01 });
+    [0.18, 0.29].forEach((t) => {
+      playNoise(ctx, dest, { start: t, duration: 0.05, gain: 0.09, freq: 5100, type: 'bandpass', q: 2.5 });
+    });
+  },
+
+  catHopMeow(ctx, dest, leaving = false) {
+    if (leaving) {
+      playNoise(ctx, dest, { duration: 0.07, gain: 0.14, freq: 1900, type: 'bandpass', q: 1.0 }); // playful shoo clap
+      playTone(ctx, dest, { type: 'triangle', freq: 620, endFreq: 420, start: 0.06, duration: 0.18, gain: 0.12 });
+      return;
+    }
+    // Soft paw thud
+    playTone(ctx, dest, { type: 'sine', freq: 130, endFreq: 58, duration: 0.11, gain: 0.18 });
+    // Expressive cat "Mrow?"
+    const baseTime = now(ctx) + 0.14;
+    const osc = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, baseTime);
+    osc.frequency.exponentialRampToValueAtTime(680, baseTime + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(510, baseTime + 0.34);
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1100, baseTime);
+    bp.frequency.exponentialRampToValueAtTime(1750, baseTime + 0.14);
+    bp.frequency.exponentialRampToValueAtTime(980, baseTime + 0.34);
+    bp.Q.value = 3.6;
+    g.gain.setValueAtTime(0.0001, baseTime);
+    g.gain.linearRampToValueAtTime(0.14, baseTime + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, baseTime + 0.36);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    osc.start(baseTime);
+    osc.stop(baseTime + 0.39);
+  },
+
+  stickySlapPeel(ctx, dest, peeling = false) {
+    if (peeling) {
+      playNoise(ctx, dest, { duration: 0.28, gain: 0.11, freq: 2400, type: 'bandpass', q: 1.4 });
+      playTone(ctx, dest, { type: 'sine', freq: 520, endFreq: 890, duration: 0.22, gain: 0.07 });
+      return;
+    }
+    // Crisp paper slap + brief fly buzz
+    playNoise(ctx, dest, { duration: 0.065, gain: 0.22, freq: 1850, type: 'bandpass', q: 0.85 });
+    playTone(ctx, dest, { type: 'sine', freq: 210, endFreq: 110, duration: 0.08, gain: 0.18 });
+    playTone(ctx, dest, { type: 'sawtooth', freq: 168, endFreq: 192, start: 0.28, duration: 0.32, gain: 0.025 });
+  },
+};

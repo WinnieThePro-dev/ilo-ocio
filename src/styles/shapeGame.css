@@ -420,7 +420,7 @@
   justify-content: center;
   gap: 12px;
   width: min(740px, 92vw);
-  animation: spotFadePop 0.56s var(--ease-spring) forwards;
+  animation: spotFadePop 0.28s var(--ease-spring) forwards;
 }
 
 @keyframes spotFadePop {

@@ -1,13 +1,13 @@
 // Shared spotlight reveal timeline for Shape & Angle games (used by server.js + React)
 
-export const SPOTLIGHT_THIRD_MS = 3000;
-export const SPOTLIGHT_SECOND_MS = 3000;
-export const SPOTLIGHT_MINI_DRUM_MS = 1800;
-export const SPOTLIGHT_FIRST_MS = 4500;
+export const SPOTLIGHT_THIRD_MS = 1750;
+export const SPOTLIGHT_SECOND_MS = 1750;
+export const SPOTLIGHT_MINI_DRUM_MS = 1200;
+export const SPOTLIGHT_FIRST_MS = 2700;
 
 /**
  * Builds sequential spotlight stages from `roundResults` (sorted rank 1..N).
- * Flow: #3 (3s, no drumroll) -> #2 (3s) -> mini-drumroll (1.8s) -> #1 (4.5s) -> overview.
+ * Flow: #3 (1.75s, no drumroll) -> #2 (1.75s) -> mini-drumroll (1.2s) -> #1 (2.7s) -> overview.
  */
 export function buildSpotlightTimeline(roundResults = [], startMs = Date.now()) {
   const stages = [];

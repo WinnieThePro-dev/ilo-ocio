@@ -395,3 +395,33 @@ export function scoreBeatMatch(targetNotes = [], rawPlayerEvents = []) {
     hitCount: events.length,
   };
 }
+
+/**
+ * Partitions the ~300-person 3D concert audience horizontally into N = players.length equal
+ * invisible vertical lanes (left-to-right matching player number), placing each player near
+ * the middle of their lane with subtle random horizontal jitter and a completely random depth row!
+ */
+export function assignConcertCrowdSlots(players = [], numRows = 12, numCols = 25) {
+  const ordered = (Array.isArray(players) ? players : [])
+    .slice()
+    .sort((a, b) => (a.number || 0) - (b.number || 0));
+  const n = Math.max(1, ordered.length);
+  const slots = {};
+  ordered.forEach((p, idx) => {
+    const laneLeft = idx / n;
+    const laneWidth = 1 / n;
+    const jitter = (Math.random() - 0.5) * 0.34 * laneWidth; // ±17% around lane middle
+    const xNorm = Math.max(laneLeft + 0.08 * laneWidth, Math.min(laneLeft + 0.92 * laneWidth, laneLeft + laneWidth * 0.5 + jitter));
+    const col = Math.max(0, Math.min(numCols - 1, Math.floor(xNorm * numCols)));
+    const row = 2 + Math.floor(Math.random() * Math.max(1, numRows - 3)); // random vertical height (2..numRows-2)
+    slots[p.id] = {
+      laneIndex: idx,
+      laneCount: n,
+      xNorm: Number(xNorm.toFixed(4)),
+      row,
+      col,
+      pan: Number((-0.78 + ((idx + 0.5) / n) * 1.56).toFixed(3)),
+    };
+  });
+  return slots;
+}

@@ -7,9 +7,13 @@ export const VERTEX_Y = 760;
 export const RAY_LEN = 580;
 export const ANGLE_MIN = 3;
 export const ANGLE_MAX = 177;
-export const ANGLE_TOTAL_ROUNDS = 3;
+export const ANGLE_TOTAL_ROUNDS = 5;
 
-const RAY_COLORS = ['#EF477A', '#F5831F', '#4F66B0', '#16A34A'];
+const RAY_COLORS = ['#EF477A', '#F5831F', '#4F66B0', '#16A34A', '#EF477A'];
+const GOO_VARIANTS = ['lime', 'tangerine', 'berry'];
+const SHADOW_EPISODES = ['teen_phone', 'auntie_umbrella', 'grandpa_hat', 'kid_balloon'];
+const CAT_COATS = ['tuxedo', 'tabby'];
+const NOTE_TONES = ['yellow', 'pink', 'mint'];
 
 export function clampAngle(deg) {
   const n = Number(deg);
@@ -49,6 +53,10 @@ function randRange(min, max) {
   return min + Math.random() * (max - min);
 }
 
+function pickRandom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
 function shuffle(arr) {
   const copy = arr.slice();
   for (let i = copy.length - 1; i > 0; i--) {
@@ -58,9 +66,67 @@ function shuffle(arr) {
   return copy;
 }
 
+export function buildRound5Event(targetAngle, baseTilt, forcedType = null) {
+  // Shadow only spawns when both angle arms clear the head/shoulders silhouette cleanly (not steep 77°..103°).
+  const shadowSafe = targetAngle <= 76 || targetAngle >= 104;
+  const pool = shadowSafe
+    ? ['goo', 'shadow', 'broken_lcd', 'cat', 'sticky_note']
+    : ['goo', 'broken_lcd', 'cat', 'sticky_note'];
+  const type = forcedType && (forcedType !== 'shadow' || shadowSafe)
+    ? forcedType
+    : pickRandom(pool);
+
+  const seed = Math.floor(Math.random() * 100000);
+  if (type === 'goo') {
+    return {
+      type: 'goo',
+      colorVariant: pickRandom(GOO_VARIANTS),
+      seed,
+    };
+  }
+  if (type === 'shadow') {
+    return {
+      type: 'shadow',
+      episode: pickRandom(SHADOW_EPISODES),
+      enterFrom: Math.random() < 0.5 ? 'left' : 'right',
+      seed,
+    };
+  }
+  if (type === 'broken_lcd') {
+    const bTip = getBaseTip(baseTilt);
+    const tTip = getRayTip(baseTilt, targetAngle);
+    const bRad = Math.atan2(bTip.y - VERTEX_Y, bTip.x - VERTEX_X);
+    const tRad = Math.atan2(tTip.y - VERTEX_Y, tTip.x - VERTEX_X);
+    // Midpoint angle bisector pointing into the angle sector
+    const halfSpread = ((clampAngle(targetAngle) * Math.PI) / 180) * 0.5;
+    const damageBisectorRad = bRad - halfSpread;
+    return {
+      type: 'broken_lcd',
+      seed,
+      damageBisectorRad: Number(damageBisectorRad.toFixed(4)),
+      spreadRad: Number(Math.max(0.32, Math.min(1.55, halfSpread)).toFixed(4)),
+      bRad: Number(bRad.toFixed(4)),
+      tRad: Number(tRad.toFixed(4)),
+    };
+  }
+  if (type === 'cat') {
+    return {
+      type: 'cat',
+      coat: pickRandom(CAT_COATS),
+      enterFrom: Math.random() < 0.5 ? 'left' : 'right',
+      seed,
+    };
+  }
+  return {
+    type: 'sticky_note',
+    noteTone: pickRandom(NOTE_TONES),
+    seed,
+  };
+}
+
 export function generateAngleRounds(count = ANGLE_TOTAL_ROUNDS) {
   const buckets = shuffle([
-    () => randRange(16, 62),
+    () => randRange(18, 62),
     () => {
       let a = randRange(68, 122);
       for (let i = 0; i < 12 && a >= 87 && a <= 93; i++) {
@@ -68,24 +134,61 @@ export function generateAngleRounds(count = ANGLE_TOTAL_ROUNDS) {
       }
       return a;
     },
-    () => randRange(126, 164),
+    () => randRange(126, 162),
   ]);
   const colors = shuffle(RAY_COLORS);
 
   const rounds = [];
   for (let i = 0; i < count; i++) {
-    const gen = buckets[i % buckets.length];
-    const targetAngle = Number(gen().toFixed(1));
+    const rNum = i + 1;
+    let targetAngle = Number(buckets[i % buckets.length]().toFixed(1));
     let baseTilt = 0;
-    if (i > 0) {
+    let twist = 'normal';
+    let twistParams = null;
+    let round5Event = null;
+
+    if (rNum === 2) {
       const sign = Math.random() < 0.5 ? -1 : 1;
-      baseTilt = Number((sign * randRange(6, 14)).toFixed(1));
+      baseTilt = Number((sign * randRange(6, 12)).toFixed(1));
+    } else if (rNum === 3) {
+      twist = 'float_rotate';
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      baseTilt = Number((sign * randRange(4, 10)).toFixed(1));
+      twistParams = {
+        floatSeed: Math.floor(Math.random() * 10000),
+        rotDir: Math.random() < 0.5 ? -1 : 1,
+        rotSpeedDegPerSec: Number(randRange(11, 16).toFixed(2)),
+        ampX: Number(randRange(120, 150).toFixed(1)),
+        ampY: Number(randRange(55, 75).toFixed(1)),
+      };
+    } else if (rNum === 4) {
+      twist = 'slit_scan';
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      baseTilt = Number((sign * randRange(5, 11)).toFixed(1));
+      const slitAxis = targetAngle <= 42 || targetAngle >= 132 ? 'horizontal' : 'vertical';
+      twistParams = {
+        slitAxis,
+        slitDir: Math.random() < 0.5 ? 1 : -1,
+      };
+    } else if (rNum >= 5) {
+      twist = 'round5_event';
+      targetAngle = Number(randRange(26, 154).toFixed(1));
+      if (targetAngle >= 87 && targetAngle <= 93) {
+        targetAngle = Math.random() < 0.5 ? 72.4 : 114.6;
+      }
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      baseTilt = Number((sign * randRange(3, 10)).toFixed(1));
+      round5Event = buildRound5Event(targetAngle, baseTilt);
     }
+
     rounds.push({
-      round: i + 1,
+      round: rNum,
       targetAngle,
       baseTilt,
       color: colors[i % colors.length],
+      twist,
+      twistParams,
+      round5Event,
     });
   }
   return rounds;

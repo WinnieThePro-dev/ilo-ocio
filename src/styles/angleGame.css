@@ -140,3 +140,71 @@
 .hub-game-card--angle .hub-play-badge {
   background: #EF477A;
 }
+
+/* --- Round 3/4/5 Angle Twist & Chaos Overlays --- */
+.ag-twist-badge {
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 3px solid #000000;
+  background: #FFC82C;
+  color: #0F172A;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+}
+
+.ag-twist-badge--r5 {
+  background: #EF477A;
+  color: #FFFFFF;
+}
+
+.ag-slit-curtain {
+  position: absolute;
+  background: rgba(5, 8, 16, 0.97);
+  filter: blur(14px);
+  pointer-events: none;
+  z-index: 6;
+  will-change: left, top, width, height;
+}
+
+.ag-round5-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.ag-countdown-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 4%;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.ag-countdown-overlay-ring {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.82);
+  border: 5px solid #FFFFFF;
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ag-countdown-overlay-num {
+  font-family: var(--font-num), var(--font-display);
+  font-size: 3.4rem;
+  color: #FFC82C;
+  line-height: 1;
+}

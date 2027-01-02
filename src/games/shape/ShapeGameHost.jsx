@@ -172,6 +172,7 @@ export function ShapeGameHost({
   onPlayAgain,
   onBackToHub,
   onBackToLobby,
+  hasController = false,
 }) {
   const game = roomState?.game;
   const phase = game?.phase || 'instructions';
@@ -304,7 +305,7 @@ export function ShapeGameHost({
       audioEngine.playSfx('spotlightPop', 2);
     } else if (spotlightStage.type === 'miniDrumroll') {
       audioEngine.duckBgm(0.08, 0.2);
-      audioEngine.playSfx('miniDrumroll', 1.72);
+      audioEngine.playSfx('miniDrumroll', 1.15);
     } else if (spotlightStage.type === 'spotlight' && spotlightStage.rank === 1) {
       audioEngine.duckBgm(0.35, 0.25);
       audioEngine.playSfx('spotlightFirstWin');
@@ -316,6 +317,7 @@ export function ShapeGameHost({
   }, [phase, round, spotlightStage, roundResults.length]);
 
   useEffect(() => {
+    if (hasController) return;
     const onKey = (e) => {
       const k = e.key;
       if (phase === 'instructions') {
@@ -365,7 +367,7 @@ export function ShapeGameHost({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, isOverview, finalFocusIdx, onInstructionNav, onSkipSpotlight, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
+  }, [phase, isOverview, finalFocusIdx, hasController, onInstructionNav, onSkipSpotlight, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
 
   const podiumOrder = useMemo(
     () => roundResults.slice().sort((a, b) => b.rank - a.rank),
@@ -409,17 +411,24 @@ export function ShapeGameHost({
             <span>{lang === 'ko' ? '대충 맞지 않아?!' : 'Out of Shape!'}</span>
           </div>
           <div className="cg-step-pill">{t('colorGuideStep', { n: page + 1 })}</div>
-          <button
-            type="button"
-            id="shape-skip-btn"
-            className="cg-skip-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onInstructionNav('skip');
-            }}
-          >
-            {t('skipInstructions')} ⏭
-          </button>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 16, height: 12 }} />
+              <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              id="shape-skip-btn"
+              className="cg-skip-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onInstructionNav('skip');
+              }}
+            >
+              {t('skipInstructions')} ⏭
+            </button>
+          )}
         </header>
 
         <section key={page} className="cg-guide-card">
@@ -439,38 +448,47 @@ export function ShapeGameHost({
         </section>
 
         <footer className="cg-guide-actions">
-          <button
-            type="button"
-            id="shape-guide-back-hub"
-            className="lobby-back-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onBackToHub();
-            }}
-          >
-            ← {t('backToHubBtn')}
-          </button>
-          <div className="cg-guide-actions-right">
-            <button
-              type="button"
-              id="shape-guide-prev-btn"
-              className="lobby-back-btn"
-              disabled={page === 0}
-              style={{ opacity: page === 0 ? 0.4 : 1 }}
-              onClick={() => onInstructionNav('prev')}
-            >
-              ← {t('prevStep')}
-            </button>
-            <button
-              type="button"
-              id="shape-guide-next-btn"
-              className="pill-btn cg-next-btn"
-              style={{ background: '#4F66B0' }}
-              onClick={() => onInstructionNav('next')}
-            >
-              {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
-            </button>
-          </div>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 18, height: 14 }} />
+              <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                id="shape-guide-back-hub"
+                className="lobby-back-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onBackToHub();
+                }}
+              >
+                ← {t('backToHubBtn')}
+              </button>
+              <div className="cg-guide-actions-right">
+                <button
+                  type="button"
+                  id="shape-guide-prev-btn"
+                  className="lobby-back-btn"
+                  disabled={page === 0}
+                  style={{ opacity: page === 0 ? 0.4 : 1 }}
+                  onClick={() => onInstructionNav('prev')}
+                >
+                  ← {t('prevStep')}
+                </button>
+                <button
+                  type="button"
+                  id="shape-guide-next-btn"
+                  className="pill-btn cg-next-btn"
+                  style={{ background: '#4F66B0' }}
+                  onClick={() => onInstructionNav('next')}
+                >
+                  {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
+                </button>
+              </div>
+            </>
+          )}
         </footer>
       </div>
     );
@@ -723,17 +741,24 @@ export function ShapeGameHost({
                 {t('yourMatchLegend')}
               </span>
             </div>
-            <button
-              type="button"
-              id="shape-spotlight-skip"
-              className="spot-skip-btn"
-              onClick={() => {
-                audioEngine.playSfx('click');
-                onSkipSpotlight?.();
-              }}
-            >
-              {t('skipRevealBtn')} ›
-            </button>
+            {hasController ? (
+              <div className="host-control-pill">
+                <CrownIcon style={{ width: 16, height: 12 }} />
+                <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                id="shape-spotlight-skip"
+                className="spot-skip-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onSkipSpotlight?.();
+                }}
+              >
+                {t('skipRevealBtn')} ›
+              </button>
+            )}
           </footer>
         </div>
       );
@@ -772,17 +797,24 @@ export function ShapeGameHost({
 
           <footer className="cg-reveal-footer">
             <span />
-            <button
-              type="button"
-              id="shape-spotlight-skip"
-              className="spot-skip-btn"
-              onClick={() => {
-                audioEngine.playSfx('click');
-                onSkipSpotlight?.();
-              }}
-            >
-              {t('skipRevealBtn')} ›
-            </button>
+            {hasController ? (
+              <div className="host-control-pill">
+                <CrownIcon style={{ width: 16, height: 12 }} />
+                <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                id="shape-spotlight-skip"
+                className="spot-skip-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onSkipSpotlight?.();
+                }}
+              >
+                {t('skipRevealBtn')} ›
+              </button>
+            )}
           </footer>
         </div>
       );
@@ -823,19 +855,26 @@ export function ShapeGameHost({
           <span className="cg-reveal-waiting">
             {t('waitingLeaderNext', { name: crownPlayer?.nickname || 'Leader' })}
           </span>
-          <button
-            type="button"
-            id="shape-next-round-btn"
-            className="pill-btn cg-next-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onNextRound();
-            }}
-          >
-            {round < totalRounds
-              ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
-              : `${t('seeFinalBtn')} →`}
-          </button>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 16, height: 12 }} />
+              <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              id="shape-next-round-btn"
+              className="pill-btn cg-next-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onNextRound();
+              }}
+            >
+              {round < totalRounds
+                ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
+                : `${t('seeFinalBtn')} →`}
+            </button>
+          )}
         </footer>
       </div>
     );
@@ -942,44 +981,53 @@ export function ShapeGameHost({
       </div>
 
       <footer className="cg-final-actions">
-        <button
-          type="button"
-          id="shape-play-again-btn"
-          className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(0)}
-          onClick={() => {
-            audioEngine.playSfx('startPress');
-            onPlayAgain();
-          }}
-        >
-          {t('playAgainBtn')}
-        </button>
-        <button
-          type="button"
-          id="shape-back-hub-btn"
-          className={`pill-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
-          style={{ height: 54, padding: '0 24px', background: '#FFFFFF', color: '#000000' }}
-          onMouseEnter={() => setFinalFocusIdx(1)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToHub();
-          }}
-        >
-          {t('backToHubBtn')}
-        </button>
-        <button
-          type="button"
-          id="shape-back-lobby-btn"
-          className={`pill-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
-          style={{ height: 54, padding: '0 24px', background: '#334155', color: '#FFFFFF', borderColor: '#FFFFFF' }}
-          onMouseEnter={() => setFinalFocusIdx(2)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToLobby();
-          }}
-        >
-          ← {t('backToLobbyBtn')}
-        </button>
+        {hasController ? (
+          <div className="host-control-pill">
+            <CrownIcon style={{ width: 18, height: 14 }} />
+            <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              id="shape-play-again-btn"
+              className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(0)}
+              onClick={() => {
+                audioEngine.playSfx('startPress');
+                onPlayAgain();
+              }}
+            >
+              {t('playAgainBtn')}
+            </button>
+            <button
+              type="button"
+              id="shape-back-hub-btn"
+              className={`pill-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
+              style={{ height: 54, padding: '0 24px', background: '#FFFFFF', color: '#000000' }}
+              onMouseEnter={() => setFinalFocusIdx(1)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToHub();
+              }}
+            >
+              {t('backToHubBtn')}
+            </button>
+            <button
+              type="button"
+              id="shape-back-lobby-btn"
+              className={`pill-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
+              style={{ height: 54, padding: '0 24px', background: '#334155', color: '#FFFFFF', borderColor: '#FFFFFF' }}
+              onMouseEnter={() => setFinalFocusIdx(2)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToLobby();
+              }}
+            >
+              ← {t('backToLobbyBtn')}
+            </button>
+          </>
+        )}
       </footer>
     </div>
   );

@@ -42,6 +42,7 @@ function HostApp() {
   const lastCursorSeqRef = useRef({});
   const lastClickTimeRef = useRef({});
   const clockOffsetRef = useRef(0);
+  const beatLivePressRef = useRef({});
   const [tappedMap, setTappedMap] = useState({});
   const [lastClickEvent, setLastClickEvent] = useState(null);
   const [toast, setToast] = useState('');
@@ -124,9 +125,11 @@ function HostApp() {
       onClick: handleCursorClick,
     });
 
+    const hostRoomCodeRef = { current: null };
     socket.on('connect', () => {
-      socket.emit('host:create-room', {}, (res) => {
+      socket.emit('host:create-room', { preferredCode: hostRoomCodeRef.current || undefined }, (res) => {
         if (res?.ok) {
+          hostRoomCodeRef.current = res.state.code;
           if (res.state?.serverNow) {
             clockOffsetRef.current = res.state.serverNow - Date.now();
           }
@@ -140,6 +143,9 @@ function HostApp() {
       if (state?.serverNow) {
         clockOffsetRef.current = state.serverNow - Date.now();
       }
+      if (state?.screen !== 'game:beat' || state?.game?.phase !== 'tap') {
+        beatLivePressRef.current = {};
+      }
       setRoomState(state);
       p2p.syncPlayers(state.players || []);
       if (
@@ -151,10 +157,15 @@ function HostApp() {
       ) {
         if (state.screen !== screenRef.current) setLastClickEvent(null);
         setScreen(state.screen);
-      } else if (state.screen === 'lobby' && screenRef.current !== 'home') {
+      } else if (state.screen === 'lobby' && (screenRef.current !== 'home' || Boolean(state.crownPlayerId))) {
         if (screenRef.current !== 'lobby') setLastClickEvent(null);
         setScreen('lobby');
       }
+    });
+
+    socket.on('beat:player-press', ({ playerId, pressed }) => {
+      if (!playerId) return;
+      beatLivePressRef.current[playerId] = Boolean(pressed);
     });
 
     socket.on('player:joined', ({ player }) => {
@@ -262,6 +273,9 @@ function HostApp() {
     });
   };
 
+  const hasController = Boolean(roomState?.crownPlayerId);
+  const crownName = (roomState?.players || []).find((p) => p.id === roomState?.crownPlayerId)?.nickname || '';
+
   return (
     <div className="app-stage">
       <AnimatedBackground calm={screen !== 'home'} />
@@ -276,6 +290,8 @@ function HostApp() {
           prefs={prefs}
           onUpdatePrefs={handleUpdatePrefs}
           t={t}
+          hasController={hasController}
+          crownName={crownName}
         />
       )}
 
@@ -290,6 +306,7 @@ function HostApp() {
           onBack={() => navigateWithLoading('home', 1900)}
           onStartGame={handleStartGame}
           onAssignColorFromHost={handleAssignColorFromHost}
+          hasController={hasController}
         />
       )}
 
@@ -305,6 +322,7 @@ function HostApp() {
           onToggleRandom={() => socketRef.current?.emit('hub:toggle-random')}
           onSelectCategory={(category) => socketRef.current?.emit('hub:select-category', { category })}
           onLaunchGame={(gameId) => socketRef.current?.emit('hub:launch-game', { gameId })}
+          hasController={hasController}
         />
       )}
 
@@ -319,6 +337,7 @@ function HostApp() {
           onPlayAgain={() => socketRef.current?.emit('color:play-again')}
           onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
           onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+          hasController={hasController}
         />
       )}
 
@@ -334,6 +353,7 @@ function HostApp() {
           onPlayAgain={() => socketRef.current?.emit('shape:play-again')}
           onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
           onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+          hasController={hasController}
         />
       )}
 
@@ -349,6 +369,7 @@ function HostApp() {
           onPlayAgain={() => socketRef.current?.emit('angle:play-again')}
           onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
           onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+          hasController={hasController}
         />
       )}
 
@@ -356,6 +377,7 @@ function HostApp() {
         <BeatGameHost
           roomState={roomState}
           clockOffsetMs={clockOffsetRef.current}
+          beatLivePressRef={beatLivePressRef}
           t={t}
           lang={prefs.lang}
           onInstructionNav={(action) => socketRef.current?.emit('beat:instruction-nav', { action })}
@@ -364,6 +386,7 @@ function HostApp() {
           onPlayAgain={() => socketRef.current?.emit('beat:play-again')}
           onBackToHub={() => socketRef.current?.emit('game:back-to-hub')}
           onBackToLobby={() => socketRef.current?.emit('game:back-to-lobby')}
+          hasController={hasController}
         />
       )}
 

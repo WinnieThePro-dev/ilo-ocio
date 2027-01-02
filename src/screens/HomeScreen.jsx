@@ -12,6 +12,8 @@ export function HomeScreen({
   prefs,
   onUpdatePrefs,
   t,
+  hasController = false,
+  crownName = '',
 }) {
   const [leavingGate, setLeavingGate] = useState(false);
   const [introActive, setIntroActive] = useState(entered);
@@ -46,7 +48,7 @@ export function HomeScreen({
 
   // Allow Enter / Space / Arrow keys / Remote to pass the Tap-to-Play gate!
   useEffect(() => {
-    if (entered) return;
+    if (entered || hasController) return;
     const onKey = (e) => {
       if (
         e.key === 'Enter' ||
@@ -62,7 +64,7 @@ export function HomeScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [entered, leavingGate]);
+  }, [entered, leavingGate, hasController]);
 
   const handleAssembled = () => {
     setButtonsReady(true);
@@ -73,6 +75,7 @@ export function HomeScreen({
   };
 
   const handleReplayIntro = () => {
+    if (hasController) return;
     audioEngine.stopBgm({ fade: 0.15 });
     audioEngine.playSfx('click');
     setButtonsReady(false);
@@ -80,14 +83,15 @@ export function HomeScreen({
   };
 
   const quickToggleLang = () => {
+    if (hasController) return;
     const next = prefs.lang === 'en' ? 'ko' : 'en';
     onUpdatePrefs({ lang: next });
     audioEngine.playSfx('toggle', true);
   };
 
-  // TV Remote / Arrow-Key navigation (zero mouse needed!)
+  // TV Remote / Arrow-Key navigation (disabled once main phone controller joins!)
   useEffect(() => {
-    if (!entered || !buttonsReady || settingsOpen || aboutOpen) return;
+    if (!entered || !buttonsReady || settingsOpen || aboutOpen || hasController) return;
 
     const onKey = (e) => {
       const k = e.key;
@@ -136,7 +140,7 @@ export function HomeScreen({
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [entered, buttonsReady, settingsOpen, aboutOpen, tvFocus, prefs.lang]);
+  }, [entered, buttonsReady, settingsOpen, aboutOpen, tvFocus, prefs.lang, hasController]);
 
   return (
     <>
@@ -160,14 +164,15 @@ export function HomeScreen({
         </div>
       )}
 
-      <main className="home-screen">
+      <main className={`home-screen ${hasController ? 'host-locked' : ''}`}>
         {/* Minimal top-right utility pills */}
         <div className={`home-topbar ${buttonsReady ? 'home-topbar--visible' : ''}`}>
           <button
             type="button"
             id="replay-intro-btn"
-            className={`top-mini-pill ${tvFocus === 'replay' ? 'tv-focused' : ''}`}
-            onMouseEnter={() => setTvFocus('replay')}
+            className={`top-mini-pill ${!hasController && tvFocus === 'replay' ? 'tv-focused' : ''}`}
+            disabled={hasController}
+            onMouseEnter={() => { if (!hasController) setTvFocus('replay'); }}
             onClick={handleReplayIntro}
             title={t('replayIntro')}
           >
@@ -176,8 +181,9 @@ export function HomeScreen({
           <button
             type="button"
             id="quick-lang-btn"
-            className={`top-mini-pill ${tvFocus === 'lang' ? 'tv-focused' : ''}`}
-            onMouseEnter={() => setTvFocus('lang')}
+            className={`top-mini-pill ${!hasController && tvFocus === 'lang' ? 'tv-focused' : ''}`}
+            disabled={hasController}
+            onMouseEnter={() => { if (!hasController) setTvFocus('lang'); }}
             onClick={quickToggleLang}
           >
             {prefs.lang === 'en' ? '한국어' : 'EN'}
@@ -196,12 +202,15 @@ export function HomeScreen({
           <button
             type="button"
             id="home-start-btn"
-            className={`pill-btn home-btn-start ${buttonsReady ? 'home-btn-start--visible' : ''} ${tvFocus === 'start' ? 'tv-focused' : ''}`}
+            className={`pill-btn home-btn-start ${buttonsReady ? 'home-btn-start--visible' : ''} ${!hasController && tvFocus === 'start' ? 'tv-focused' : ''}`}
+            disabled={hasController}
             onMouseEnter={() => {
+              if (hasController) return;
               setTvFocus('start');
               audioEngine.playSfx('hover');
             }}
             onClick={() => {
+              if (hasController) return;
               audioEngine.playSfx('startPress');
               onStart();
             }}
@@ -213,12 +222,15 @@ export function HomeScreen({
             <button
               type="button"
               id="home-about-btn"
-              className={`pill-btn home-btn-sub home-btn-sub--about ${buttonsReady ? 'is-visible' : ''} ${tvFocus === 'about' ? 'tv-focused' : ''}`}
+              className={`pill-btn home-btn-sub home-btn-sub--about ${buttonsReady ? 'is-visible' : ''} ${!hasController && tvFocus === 'about' ? 'tv-focused' : ''}`}
+              disabled={hasController}
               onMouseEnter={() => {
+                if (hasController) return;
                 setTvFocus('about');
                 audioEngine.playSfx('hover');
               }}
               onClick={() => {
+                if (hasController) return;
                 audioEngine.playSfx('modalOpen');
                 setAboutOpen(true);
               }}
@@ -229,12 +241,15 @@ export function HomeScreen({
             <button
               type="button"
               id="home-settings-btn"
-              className={`pill-btn home-btn-sub home-btn-sub--settings ${buttonsReady ? 'is-visible' : ''} ${tvFocus === 'settings' ? 'tv-focused' : ''}`}
+              className={`pill-btn home-btn-sub home-btn-sub--settings ${buttonsReady ? 'is-visible' : ''} ${!hasController && tvFocus === 'settings' ? 'tv-focused' : ''}`}
+              disabled={hasController}
               onMouseEnter={() => {
+                if (hasController) return;
                 setTvFocus('settings');
                 audioEngine.playSfx('hover');
               }}
               onClick={() => {
+                if (hasController) return;
                 audioEngine.playSfx('modalOpen');
                 setSettingsOpen(true);
               }}
@@ -245,7 +260,7 @@ export function HomeScreen({
         </div>
 
         <div className={`tv-nav-hint ${buttonsReady ? 'tv-nav-hint--visible' : ''}`}>
-          {t('tvNavHint')}
+          {hasController ? t('homeLockedHint', { name: crownName || 'Leader' }) : t('tvNavHint')}
         </div>
       </main>
 

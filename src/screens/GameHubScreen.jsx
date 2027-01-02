@@ -21,6 +21,7 @@ export function GameHubScreen({
   onToggleRandom,
   onSelectCategory,
   onLaunchGame,
+  hasController = false,
 }) {
   const [tvFocus, setTvFocus] = useState('game-color'); // back | randomToggle | playRandom | cat-<id> | game-color
   const iconRef = useRef(null);
@@ -286,12 +287,13 @@ export function GameHubScreen({
         }
       }
     };
+    if (hasController) return;
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tvFocus, allRandomMode, selectedCategory]);
+  }, [tvFocus, allRandomMode, selectedCategory, hasController]);
 
   return (
-    <div className="hub-screen">
+    <div className={`hub-screen ${hasController ? 'host-locked' : ''}`}>
       {/* Top Bar: Back | Title | All Random Mode Toggle | Squad */}
       <header className="hub-header">
         <div className="hub-header-left">
@@ -299,9 +301,10 @@ export function GameHubScreen({
             ref={backBtnRef}
             type="button"
             id="hub-back-btn"
-            className={`lobby-back-btn ${tvFocus === 'back' ? 'tv-focused' : ''}`}
-            onMouseEnter={() => setTvFocus('back')}
+            className={`lobby-back-btn ${!hasController && tvFocus === 'back' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => { if (!hasController) setTvFocus('back'); }}
             onClick={() => {
+              if (hasController) return;
               audioEngine.playSfx('click');
               onBackToLobby();
             }}
@@ -325,9 +328,10 @@ export function GameHubScreen({
             type="button"
             id="hub-random-toggle"
             aria-pressed={allRandomMode}
-            className={`hub-random-toggle ${allRandomMode ? 'hub-random-toggle--on' : ''} ${tvFocus === 'randomToggle' ? 'tv-focused' : ''}`}
-            onMouseEnter={() => setTvFocus('randomToggle')}
+            className={`hub-random-toggle ${allRandomMode ? 'hub-random-toggle--on' : ''} ${!hasController && tvFocus === 'randomToggle' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => { if (!hasController) setTvFocus('randomToggle'); }}
             onClick={() => {
+              if (hasController) return;
               audioEngine.playSfx('toggle', !allRandomMode);
               onToggleRandom();
             }}
@@ -343,9 +347,10 @@ export function GameHubScreen({
               ref={playRandomBtnRef}
               type="button"
               id="hub-play-random-btn"
-              className={`pill-btn hub-play-random-btn ${tvFocus === 'playRandom' ? 'tv-focused' : ''}`}
-              onMouseEnter={() => setTvFocus('playRandom')}
+              className={`pill-btn hub-play-random-btn ${!hasController && tvFocus === 'playRandom' ? 'tv-focused' : ''}`}
+              onMouseEnter={() => { if (!hasController) setTvFocus('playRandom'); }}
               onClick={() => {
+                if (hasController) return;
                 audioEngine.playSfx('randomSpin');
                 onLaunchGame('random');
               }}
@@ -388,9 +393,10 @@ export function GameHubScreen({
                 type="button"
                 id={`hub-cat-${cat.id}`}
                 style={{ '--cat-accent': cat.accent }}
-                className={`hub-cat-btn ${active ? 'hub-cat-btn--active' : ''} ${!cat.playable ? 'hub-cat-btn--soon' : ''} ${tvFocus === `cat-${cat.id}` ? 'tv-focused' : ''}`}
-                onMouseEnter={() => setTvFocus(`cat-${cat.id}`)}
+                className={`hub-cat-btn ${active ? 'hub-cat-btn--active' : ''} ${!cat.playable ? 'hub-cat-btn--soon' : ''} ${!hasController && tvFocus === `cat-${cat.id}` ? 'tv-focused' : ''}`}
+                onMouseEnter={() => { if (!hasController) setTvFocus(`cat-${cat.id}`); }}
                 onClick={() => {
+                  if (hasController) return;
                   audioEngine.playSfx('click');
                   onSelectCategory(cat.id);
                 }}
@@ -443,9 +449,10 @@ export function GameHubScreen({
                       ref={(el) => (gameBtnRefs.current[game.id] = el)}
                       type="button"
                       id={`hub-game-${game.id}`}
-                      className={`hub-game-card hub-game-card--playable ${modClass} ${tvFocus === focusKey ? 'tv-focused' : ''}`}
-                      onMouseEnter={() => setTvFocus(focusKey)}
+                      className={`hub-game-card hub-game-card--playable ${modClass} ${!hasController && tvFocus === focusKey ? 'tv-focused' : ''}`}
+                      onMouseEnter={() => { if (!hasController) setTvFocus(focusKey); }}
                       onClick={() => {
+                        if (hasController) return;
                         audioEngine.playSfx('startPress');
                         onLaunchGame(game.id);
                       }}

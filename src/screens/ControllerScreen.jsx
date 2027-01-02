@@ -120,6 +120,7 @@ export function ControllerScreen({ t, lang }) {
   const [p2pActive, setP2pActive] = useState(false);
   const [toast, setToast] = useState('');
   const [crownModalOpen, setCrownModalOpen] = useState(false);
+  const [hubConfirmOpen, setHubConfirmOpen] = useState(false);
   const [padPressed, setPadPressed] = useState(false);
   const [ripples, setRipples] = useState([]);
   const [myColorSubmission, setMyColorSubmission] = useState(null);
@@ -771,18 +772,46 @@ export function ControllerScreen({ t, lang }) {
               </div>
 
               {isCrown && (
-                <button
-                  type="button"
-                  id="ctrl-give-crown-btn"
-                  className="ctrl-give-crown-btn"
-                  onClick={() => {
-                    audioEngine.playSfx('modalOpen');
-                    audioEngine.vibrate(14);
-                    setCrownModalOpen(true);
-                  }}
-                >
-                  {t('giveCrown')}
-                </button>
+                <div className="ctrl-hud-actions">
+                  {['game:color', 'game:shape', 'game:angle', 'game:beat'].includes(activeScreen) && (
+                    <button
+                      type="button"
+                      id="ctrl-midgame-hub-btn"
+                      className="ctrl-hub-btn"
+                      onClick={() => {
+                        audioEngine.unlock();
+                        audioEngine.playSfx('click');
+                        audioEngine.vibrate(14);
+                        const phase = roomState?.game?.phase || 'instructions';
+                        if (phase === 'instructions' || phase === 'final') {
+                          socketRef.current?.emit('game:back-to-hub');
+                        } else {
+                          setHubConfirmOpen(true);
+                        }
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <rect x="1" y="1" width="6" height="6" rx="1.5" />
+                        <rect x="9" y="1" width="6" height="6" rx="1.5" />
+                        <rect x="1" y="9" width="6" height="6" rx="1.5" />
+                        <rect x="9" y="9" width="6" height="6" rx="1.5" />
+                      </svg>
+                      <span>{t('midgameHubBtn')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    id="ctrl-give-crown-btn"
+                    className="ctrl-give-crown-btn"
+                    onClick={() => {
+                      audioEngine.playSfx('modalOpen');
+                      audioEngine.vibrate(14);
+                      setCrownModalOpen(true);
+                    }}
+                  >
+                    {t('giveCrown')}
+                  </button>
+                </div>
               )}
             </div>
 
@@ -927,6 +956,21 @@ export function ControllerScreen({ t, lang }) {
                     {t('clickBtn')}
                   </button>
 
+                  {isCrown && activeScreen === 'home' && (
+                    <button
+                      type="button"
+                      id="ctrl-open-lobby-btn"
+                      className="ctrl-start-btn"
+                      onClick={() => {
+                        audioEngine.playSfx('click');
+                        audioEngine.vibrate(14);
+                        socketRef.current?.emit('player:open-lobby');
+                      }}
+                    >
+                      {t('homeOpenLobbyBtn')}
+                    </button>
+                  )}
+
                   {isCrown && activeScreen === 'lobby' && (
                     <button
                       type="button"
@@ -967,6 +1011,38 @@ export function ControllerScreen({ t, lang }) {
           onConfirmTransfer={handleTransferCrown}
           t={t}
         />
+
+        {hubConfirmOpen && (
+          <div id="ctrl-hub-confirm-modal" className="modal-backdrop" onClick={() => setHubConfirmOpen(false)}>
+            <div className="modal-card ctrl-modal-card" onClick={(e) => e.stopPropagation()}>
+              <h2 className="ctrl-modal-title">{t('midgameHubConfirmTitle')}</h2>
+              <p className="ctrl-modal-sub">{t('midgameHubConfirmBody')}</p>
+              <div className="ctrl-modal-actions">
+                <button
+                  type="button"
+                  id="ctrl-hub-confirm-cancel"
+                  className="ctrl-modal-btn"
+                  onClick={() => setHubConfirmOpen(false)}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="button"
+                  id="ctrl-hub-confirm-yes"
+                  className="ctrl-modal-btn ctrl-modal-btn--confirm"
+                  onClick={() => {
+                    setHubConfirmOpen(false);
+                    audioEngine.playSfx('click');
+                    audioEngine.vibrate(18);
+                    socketRef.current?.emit('game:back-to-hub');
+                  }}
+                >
+                  {t('midgameHubConfirmYes')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

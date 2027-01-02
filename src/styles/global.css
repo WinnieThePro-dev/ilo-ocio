@@ -368,3 +368,35 @@
   background: #FFF7D6;
 }
 
+/* --- Phone-Only Control Lock when Crown Player Joins --- */
+.host-locked button {
+  cursor: default !important;
+}
+
+.host-locked button:disabled {
+  opacity: 0.72;
+}
+
+.host-locked .hub-game-card--playable:hover,
+.host-locked .hub-cat-btn:hover,
+.host-locked .color-swatch-btn:hover,
+.host-locked .lobby-back-btn:hover,
+.host-locked .pill-btn:hover {
+  transform: none;
+}
+
+.host-control-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 3px solid #000000;
+  background: #FFF7D6;
+  color: #0F172A;
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+}

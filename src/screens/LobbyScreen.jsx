@@ -45,6 +45,7 @@ export function LobbyScreen({
   onBack,
   onStartGame,
   onAssignColorFromHost,
+  hasController = false,
 }) {
   const [joinUrl, setJoinUrl] = useState('');
   const [copied, setCopied] = useState(false);
@@ -58,6 +59,7 @@ export function LobbyScreen({
   const domCacheRef = useRef({});
   const smoothedRef = useRef({});
   const startBtnRef = useRef(null);
+  const backBtnRef = useRef(null);
   const lobbyIconRef = useRef(null);
   const playersRef = useRef([]);
 
@@ -292,19 +294,25 @@ export function LobbyScreen({
       }
     }
 
+    if (playerId === crownId && backBtnRef.current) {
+      const r = backBtnRef.current.getBoundingClientRect();
+      if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8) {
+        audioEngine.playSfx('click');
+        onBack();
+        return;
+      }
+    }
+
     if (playerId === crownId && startBtnRef.current) {
       const r = startBtnRef.current.getBoundingClientRect();
       if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-        if (canStart) {
-          onStartGame();
-        } else {
-          onStartGame(); // server rejects with exact reason and Host shows toast + error SFX
-        }
+        onStartGame();
       }
     }
   }, [lastClickEvent]);
 
   const handleCopyLink = async () => {
+    if (hasController) return;
     try {
       await navigator.clipboard.writeText(joinUrl || `${window.location.origin}/play?room=${roomCode}`);
       setCopied(true);
@@ -314,13 +322,15 @@ export function LobbyScreen({
   };
 
   const handleOpenTestPhone = () => {
+    if (hasController) return;
     audioEngine.playSfx('click');
     const url = `${window.location.origin}/play?room=${encodeURIComponent(roomCode)}`;
     window.open(url, `ilo_ocio_phone_${Date.now()}`, 'width=410,height=780,menubar=no,toolbar=no');
   };
 
-  // TV Remote / Arrow-key navigation across back, copy, testPhone, and start (when unlocked)
+  // TV Remote / Arrow-key navigation (disabled once main phone controller joins!)
   useEffect(() => {
+    if (hasController) return;
     const onKey = (e) => {
       const k = e.key;
       const move = (next) => {
@@ -368,19 +378,21 @@ export function LobbyScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tvFocus, canStart, joinUrl, roomCode]);
+  }, [tvFocus, canStart, joinUrl, roomCode, hasController]);
 
   return (
-    <div className="lobby-screen">
+    <div className={`lobby-screen ${hasController ? 'host-locked' : ''}`}>
       {/* Top Header */}
       <header className="lobby-header">
         <div className="lobby-header-left">
           <button
+            ref={backBtnRef}
             type="button"
             id="lobby-back-btn"
-            className={`lobby-back-btn ${tvFocus === 'back' ? 'tv-focused' : ''}`}
-            onMouseEnter={() => setTvFocus('back')}
+            className={`lobby-back-btn ${!hasController && tvFocus === 'back' ? 'tv-focused' : ''}`}
+            onMouseEnter={() => { if (!hasController) setTvFocus('back'); }}
             onClick={() => {
+              if (hasController) return;
               audioEngine.playSfx('click');
               onBack();
             }}
@@ -426,8 +438,9 @@ export function LobbyScreen({
           <div className="qr-helper-row">
             <button
               type="button"
-              className={`qr-mini-btn ${tvFocus === 'copy' ? 'tv-focused' : ''}`}
-              onMouseEnter={() => setTvFocus('copy')}
+              className={`qr-mini-btn ${!hasController && tvFocus === 'copy' ? 'tv-focused' : ''}`}
+              disabled={hasController}
+              onMouseEnter={() => { if (!hasController) setTvFocus('copy'); }}
               onClick={handleCopyLink}
             >
               {copied ? t('linkCopied') : t('copyLink')}
@@ -435,8 +448,9 @@ export function LobbyScreen({
             <button
               type="button"
               id="open-test-phone-btn"
-              className={`qr-mini-btn ${tvFocus === 'testPhone' ? 'tv-focused' : ''}`}
-              onMouseEnter={() => setTvFocus('testPhone')}
+              className={`qr-mini-btn ${!hasController && tvFocus === 'testPhone' ? 'tv-focused' : ''}`}
+              disabled={hasController}
+              onMouseEnter={() => { if (!hasController) setTvFocus('testPhone'); }}
               onClick={handleOpenTestPhone}
             >
               {t('openTestPhone')}
@@ -465,6 +479,7 @@ export function LobbyScreen({
                   aria-label={`${lang === 'ko' ? color.ko : color.en}${isChosen ? ` (${t('taken')})` : ''}`}
                   className={`color-swatch-btn ${isChosen ? 'color-swatch-btn--chosen' : ''}`}
                   onClick={() => {
+                    if (hasController) return;
                     const uncolored = players.find((p) => p.colorIndex === null);
                     if (owner) {
                       audioEngine.playSfx('colorTaken');
@@ -541,10 +556,11 @@ export function LobbyScreen({
             ref={startBtnRef}
             type="button"
             id="lobby-start-game-btn"
-            className={`pill-btn lobby-start-btn ${tvFocus === 'start' && canStart ? 'tv-focused' : ''}`}
+            className={`pill-btn lobby-start-btn ${!hasController && tvFocus === 'start' && canStart ? 'tv-focused' : ''}`}
             disabled={!canStart}
-            onMouseEnter={() => canStart && setTvFocus('start')}
+            onMouseEnter={() => { if (!hasController && canStart) setTvFocus('start'); }}
             onClick={() => {
+              if (hasController) return;
               onStartGame();
             }}
           >

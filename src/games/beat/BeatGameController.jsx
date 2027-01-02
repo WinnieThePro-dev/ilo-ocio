@@ -84,6 +84,7 @@ export function BeatGameController({
       startMs: Math.round(e.startMs),
       endMs: Math.round(e.endMs === null ? BEAT_DURATION_MS : e.endMs),
     }));
+    socket.emit('beat:live-press', { pressed: false });
     socket.emit('beat:submit', { events: clean });
   };
 
@@ -94,6 +95,15 @@ export function BeatGameController({
     const timer = setTimeout(flushSubmit, remMs);
     return () => clearTimeout(timer);
   }, [phase, round, game?.phaseEndsAt, clockOffsetMs]);
+
+  // Safety release of live lightstick press on phase exit / unmount
+  useEffect(() => {
+    return () => {
+      if (socket && activeNotesRef.current.size > 0) {
+        socket.emit('beat:live-press', { pressed: false });
+      }
+    };
+  }, [socket, phase]);
 
   const getElapsedTapMs = () => {
     const base = localStartRef.current ?? performance.now();
@@ -121,6 +131,7 @@ export function BeatGameController({
     activeNotesRef.current.set(e.pointerId, newIdx);
     setPressedCount(activeNotesRef.current.size);
     setTapCount(list.length);
+    socket?.compress(false).volatile.emit('beat:live-press', { pressed: true });
 
     const rect = e.currentTarget.getBoundingClientRect();
     const rid = `${Date.now()}_${Math.random()}`;
@@ -141,6 +152,9 @@ export function BeatGameController({
     }
     activeNotesRef.current.delete(e.pointerId);
     setPressedCount(activeNotesRef.current.size);
+    if (activeNotesRef.current.size === 0) {
+      socket?.compress(false).volatile.emit('beat:live-press', { pressed: false });
+    }
 
     if (!submittedRef.current && socket) {
       const snap = list.map((ev) => ({

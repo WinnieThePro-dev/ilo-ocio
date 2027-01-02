@@ -30,7 +30,7 @@ export function AngleGameController({
   const game = roomState?.game;
   const phase = game?.phase || 'instructions';
   const round = game?.round || 1;
-  const totalRounds = game?.totalRounds || 3;
+  const totalRounds = game?.totalRounds || 5;
   const players = roomState?.players || [];
   const crownPlayer = players.find((p) => p.id === roomState?.crownPlayerId);
   const myColor = getPlayerColor(joinedPlayer?.colorIndex)?.hex || '#EF477A';

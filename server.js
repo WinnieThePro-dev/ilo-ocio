@@ -27,6 +27,7 @@ import {
 import {
   BEAT_DURATION_MS,
   BEAT_TOTAL_ROUNDS,
+  assignConcertCrowdSlots,
   generateBeatRounds,
   sanitizePlayerEvents,
   scoreBeatMatch,
@@ -55,6 +56,7 @@ const SHAPE_PICK_MS = 60000;
 const SHAPE_TOTAL_ROUNDS = 3;
 
 const ANGLE_COUNTDOWN_MS = 3200;
+const ANGLE_R5_COUNTDOWN_MS = 3800;
 const ANGLE_SHOW_MS = 5000;
 const ANGLE_PICK_MS = 20000;
 
@@ -74,8 +76,8 @@ server.on('connection', (tcpSocket) => {
 });
 const io = new Server(server, {
   perMessageDeflate: false,
-  pingInterval: 10000,
-  pingTimeout: 5000,
+  pingInterval: 15000,
+  pingTimeout: 20000,
   cors: {
     origin: '*',
     methods: ['GET', 'POST'],
@@ -209,6 +211,9 @@ function serializeGameState(room) {
       revealSkipped: Boolean(gs.revealSkipped),
       baseTilt: roundData ? roundData.baseTilt : 0,
       rayColor: roundData ? roundData.color : '#EF477A',
+      twist: roundData ? roundData.twist || 'normal' : 'normal',
+      twistParams: roundData ? roundData.twistParams || null : null,
+      round5Event: roundData ? roundData.round5Event || null : null,
       targetAngle: canShowTarget && roundData ? roundData.targetAngle : null,
       submittedIds: gs.submittedIds.slice(),
       roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
@@ -235,6 +240,7 @@ function serializeGameState(room) {
       grooveColor: roundData ? roundData.grooveColor : '#EF477A',
       bpm: roundData ? roundData.bpm : 137,
       beatCount: roundData ? roundData.beatCount : 16,
+      crowdSlots: gs.crowdSlots || {},
       targetNotes: canShowNotes && roundData ? roundData.notes : [],
       submittedIds: gs.submittedIds.slice(),
       roundResults: gs.phase === 'reveal' || gs.phase === 'final' ? gs.roundResults.slice() : [],
@@ -753,9 +759,11 @@ function beginAngleCountdown(room) {
   if (!gs || gs.gameId !== 'angle') return;
   clearRoomGameTimer(room);
   const nowMs = Date.now();
+  const roundData = gs.rounds[gs.round - 1] || null;
+  const cdMs = roundData?.twist === 'round5_event' ? ANGLE_R5_COUNTDOWN_MS : ANGLE_COUNTDOWN_MS;
   gs.phase = 'countdown';
   gs.phaseStartedAt = nowMs;
-  gs.phaseEndsAt = nowMs + ANGLE_COUNTDOWN_MS;
+  gs.phaseEndsAt = nowMs + cdMs;
   gs.revealStartedAt = null;
   gs.revealOverviewAt = null;
   gs.revealSkipped = false;
@@ -764,7 +772,7 @@ function beginAngleCountdown(room) {
   gs.submittedIds = [];
   gs.roundResults = [];
   emitRoomState(room);
-  room.gameTimer = setTimeout(() => beginAngleShow(room), ANGLE_COUNTDOWN_MS);
+  room.gameTimer = setTimeout(() => beginAngleShow(room), cdMs);
 }
 
 function beginAngleShow(room) {
@@ -923,6 +931,7 @@ function startBeatGame(room, { skipInstructions = false } = {}) {
     phaseEndsAt: null,
     revealAt: null,
     replaySeq: 0,
+    crowdSlots: assignConcertCrowdSlots(room.players),
     submissions: new Map(),
     liveDrafts: new Map(),
     submittedIds: [],
@@ -943,6 +952,7 @@ function beginBeatIntro(room) {
   gs.phaseStartedAt = nowMs;
   gs.phaseEndsAt = nowMs + BEAT_INTRO_MS;
   gs.revealAt = null;
+  gs.crowdSlots = assignConcertCrowdSlots(room.players);
   gs.submissions = new Map();
   gs.liveDrafts = new Map();
   gs.submittedIds = [];
@@ -1478,6 +1488,21 @@ io.on('connection', (socket) => {
     return role === 'host' || (role === 'player' && room.crownPlayerId === playerId);
   }
 
+  function isGameControllerAllowed(room) {
+    if (room.crownPlayerId) {
+      return role === 'player' && room.crownPlayerId === playerId;
+    }
+    return role === 'host';
+  }
+
+  socket.on('player:open-lobby', () => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    if (!room || room.crownPlayerId !== playerId) return;
+    room.screen = 'lobby';
+    emitRoomState(room);
+  });
+
   socket.on('game:start', (_, ack) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
@@ -1581,7 +1606,7 @@ io.on('connection', (socket) => {
   socket.on('game:back-to-hub', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     clearRoomGameTimer(room);
     room.gameState = null;
     room.screen = 'hub';
@@ -1593,7 +1618,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(joinedRoomCode);
     if (!room) return;
     const inGame = ['game:color', 'game:shape', 'game:angle', 'game:beat'].includes(room.screen);
-    if (inGame && !isLeaderOrHost(room)) return;
+    if (inGame && !isGameControllerAllowed(room)) return;
     clearRoomGameTimer(room);
     room.gameState = null;
     room.screen = 'lobby';
@@ -1604,7 +1629,7 @@ io.on('connection', (socket) => {
   socket.on('color:instruction-nav', ({ action } = {}) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'color' || gs.phase !== 'instructions') return;
 
@@ -1691,7 +1716,7 @@ io.on('connection', (socket) => {
   socket.on('color:next-round', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'color' || gs.phase !== 'reveal') return;
     if (gs.round < gs.totalRounds) {
@@ -1708,7 +1733,7 @@ io.on('connection', (socket) => {
   socket.on('color:play-again', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'color' || gs.phase !== 'final') return;
     startColorGame(room, { skipInstructions: true });
@@ -1718,7 +1743,7 @@ io.on('connection', (socket) => {
   socket.on('shape:instruction-nav', ({ action } = {}) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'shape' || gs.phase !== 'instructions') return;
 
@@ -1799,7 +1824,7 @@ io.on('connection', (socket) => {
   socket.on('shape:skip-spotlight', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'shape' || gs.phase !== 'reveal') return;
     gs.revealSkipped = true;
@@ -1809,7 +1834,7 @@ io.on('connection', (socket) => {
   socket.on('shape:next-round', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'shape' || gs.phase !== 'reveal') return;
     if (gs.round < gs.totalRounds) {
@@ -1826,7 +1851,7 @@ io.on('connection', (socket) => {
   socket.on('shape:play-again', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'shape' || gs.phase !== 'final') return;
     startShapeGame(room, { skipInstructions: true });
@@ -1836,7 +1861,7 @@ io.on('connection', (socket) => {
   socket.on('angle:instruction-nav', ({ action } = {}) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'angle' || gs.phase !== 'instructions') return;
 
@@ -1901,7 +1926,7 @@ io.on('connection', (socket) => {
   socket.on('angle:skip-spotlight', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'angle' || gs.phase !== 'reveal') return;
     gs.revealSkipped = true;
@@ -1911,7 +1936,7 @@ io.on('connection', (socket) => {
   socket.on('angle:next-round', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'angle' || gs.phase !== 'reveal') return;
     if (gs.round < gs.totalRounds) {
@@ -1928,7 +1953,7 @@ io.on('connection', (socket) => {
   socket.on('angle:play-again', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'angle' || gs.phase !== 'final') return;
     startAngleGame(room, { skipInstructions: true });
@@ -1938,7 +1963,7 @@ io.on('connection', (socket) => {
   socket.on('beat:instruction-nav', ({ action } = {}) => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'beat' || gs.phase !== 'instructions') return;
 
@@ -1957,6 +1982,17 @@ io.on('connection', (socket) => {
         emitRoomState(room);
       }
     }
+  });
+
+  socket.on('beat:live-press', ({ pressed } = {}) => {
+    if (role !== 'player' || !joinedRoomCode || !playerId) return;
+    const room = rooms.get(joinedRoomCode);
+    const gs = room?.gameState;
+    if (!gs || gs.gameId !== 'beat' || gs.phase !== 'tap' || !room.hostSocketId) return;
+    io.compress(false).volatile.to(room.hostSocketId).emit('beat:player-press', {
+      playerId,
+      pressed: Boolean(pressed),
+    });
   });
 
   socket.on('beat:draft', ({ events } = {}) => {
@@ -1987,7 +2023,7 @@ io.on('connection', (socket) => {
   socket.on('beat:replay', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'beat' || gs.phase !== 'reveal') return;
     gs.replaySeq = (gs.replaySeq || 0) + 1;
@@ -1997,7 +2033,7 @@ io.on('connection', (socket) => {
   socket.on('beat:next-round', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'beat' || gs.phase !== 'reveal') return;
     if (gs.round < gs.totalRounds) {
@@ -2014,7 +2050,7 @@ io.on('connection', (socket) => {
   socket.on('beat:play-again', () => {
     if (!joinedRoomCode) return;
     const room = rooms.get(joinedRoomCode);
-    if (!room || !isLeaderOrHost(room)) return;
+    if (!room || !isGameControllerAllowed(room)) return;
     const gs = room.gameState;
     if (!gs || gs.gameId !== 'beat' || gs.phase !== 'final') return;
     startBeatGame(room, { skipInstructions: true });

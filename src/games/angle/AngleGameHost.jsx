@@ -16,6 +16,7 @@ import { CrownIcon, MascotFace } from '../../components/MascotFace.jsx';
 import { audioEngine } from '../../audio/audioEngine.js';
 import { useEscalatingBeep } from '../../hooks/useEscalatingBeep.js';
 import { buildSpotlightTimeline, getSpotlightStage } from '../shared/revealSpotlight.js';
+import { AngleRound5Overlay } from './AngleRound5Overlay.jsx';
 
 const GUIDE_SLIDES = [
   { img: '/images/guide-angle-1.png', num: 1, titleKey: 'angleGuide1Title', bodyKey: 'angleGuide1Body' },
@@ -206,12 +207,16 @@ export function AngleGameHost({
   onPlayAgain,
   onBackToHub,
   onBackToLobby,
+  hasController = false,
 }) {
   const game = roomState?.game;
   const phase = game?.phase || 'instructions';
   const page = game?.instructionPage || 0;
   const round = game?.round || 1;
-  const totalRounds = game?.totalRounds || 3;
+  const totalRounds = game?.totalRounds || 5;
+  const twist = game?.twist || 'normal';
+  const twistParams = game?.twistParams || null;
+  const round5Event = game?.round5Event || null;
   const players = roomState?.players || [];
   const crownId = roomState?.crownPlayerId;
   const crownPlayer = players.find((p) => p.id === crownId);
@@ -228,10 +233,21 @@ export function AngleGameHost({
   const lastSpotlightStageRef = useRef('');
   const finalPlayedRef = useRef(false);
 
+  // Use crisp ~60fps RAF loop during Show twists so float/rotate & slit scan animate butter-smoothly
   useEffect(() => {
+    const smooth = phase === 'show' && (twist === 'float_rotate' || twist === 'slit_scan');
+    if (smooth) {
+      let rafId = null;
+      const tick = () => {
+        setNowMs(Date.now() + clockOffsetMs);
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(rafId);
+    }
     const id = setInterval(() => setNowMs(Date.now() + clockOffsetMs), 50);
     return () => clearInterval(id);
-  }, [clockOffsetMs]);
+  }, [clockOffsetMs, phase, twist]);
 
   const spotlightTimeline = useMemo(() => {
     if (phase !== 'reveal') return null;
@@ -259,11 +275,27 @@ export function AngleGameHost({
     const prev = lastPhaseRef.current;
     lastPhaseRef.current = key;
 
-    if (phase === 'show') {
+    const evType = round5Event?.type;
+    if (phase === 'countdown' && twist === 'round5_event' && evType) {
+      if (evType === 'goo') setTimeout(() => audioEngine.playSfx('gooSplash'), 560);
+      else if (evType === 'shadow') audioEngine.playSfx('theaterFootsteps');
+      else if (evType === 'broken_lcd') setTimeout(() => audioEngine.playSfx('lcdCrackImpact'), 820);
+      else if (evType === 'cat') setTimeout(() => audioEngine.playSfx('catHopMeow', false), 650);
+      else if (evType === 'sticky_note') setTimeout(() => audioEngine.playSfx('stickySlapPeel', false), 760);
+    } else if (phase === 'show') {
       audioEngine.playSfx('countdownGo');
+      if (twist === 'round5_event' && evType === 'shadow') {
+        audioEngine.playSfx('theaterAngryCrowd');
+      }
     } else if (phase === 'pick') {
       lastSubCountRef.current = 0;
       if (prev.endsWith('_show')) audioEngine.playSfx('colorHide');
+      if (twist === 'round5_event' && evType) {
+        if (evType === 'goo') audioEngine.playSfx('gooSlideOff');
+        else if (evType === 'shadow') audioEngine.playSfx('theaterRunOut');
+        else if (evType === 'cat') audioEngine.playSfx('catHopMeow', true);
+        else if (evType === 'sticky_note') audioEngine.playSfx('stickySlapPeel', true);
+      }
     } else if (phase === 'reveal') {
       lastSpotlightStageRef.current = '';
     } else if (phase === 'final' && !finalPlayedRef.current) {
@@ -271,7 +303,7 @@ export function AngleGameHost({
       audioEngine.playSfx('finalFanfare');
     }
     if (phase !== 'final') finalPlayedRef.current = false;
-  }, [phase, round]);
+  }, [phase, round, twist, round5Event]);
 
   useEffect(() => {
     if (phase === 'instructions') {
@@ -326,7 +358,7 @@ export function AngleGameHost({
       audioEngine.playSfx('spotlightPop', 2);
     } else if (spotlightStage.type === 'miniDrumroll') {
       audioEngine.duckBgm(0.08, 0.2);
-      audioEngine.playSfx('miniDrumroll', 1.72);
+      audioEngine.playSfx('miniDrumroll', 1.15);
     } else if (spotlightStage.type === 'spotlight' && spotlightStage.rank === 1) {
       audioEngine.duckBgm(0.35, 0.25);
       audioEngine.playSfx('spotlightFirstWin');
@@ -337,6 +369,7 @@ export function AngleGameHost({
   }, [phase, round, spotlightStage]);
 
   useEffect(() => {
+    if (hasController) return;
     const onKey = (e) => {
       const k = e.key;
       if (phase === 'instructions') {
@@ -386,7 +419,7 @@ export function AngleGameHost({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, isOverview, finalFocusIdx, onInstructionNav, onSkipSpotlight, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
+  }, [phase, isOverview, finalFocusIdx, hasController, onInstructionNav, onSkipSpotlight, onNextRound, onPlayAgain, onBackToHub, onBackToLobby]);
 
   const podiumOrder = useMemo(
     () => roundResults.slice().sort((a, b) => b.rank - a.rank),
@@ -430,17 +463,21 @@ export function AngleGameHost({
             <span>{lang === 'ko' ? '각이 안 나오네?!' : 'Acute Crisis!'}</span>
           </div>
           <div className="cg-step-pill">{t('colorGuideStep', { n: page + 1 })}</div>
-          <button
-            type="button"
-            id="angle-skip-btn"
-            className="cg-skip-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onInstructionNav('skip');
-            }}
-          >
-            {t('skipInstructions')} ⏭
-          </button>
+          {hasController ? (
+            <span />
+          ) : (
+            <button
+              type="button"
+              id="angle-skip-btn"
+              className="cg-skip-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onInstructionNav('skip');
+              }}
+            >
+              {t('skipInstructions')} ⏭
+            </button>
+          )}
         </header>
 
         <section key={page} className="cg-guide-card">
@@ -460,50 +497,94 @@ export function AngleGameHost({
         </section>
 
         <footer className="cg-guide-actions">
-          <button
-            type="button"
-            id="angle-guide-back-hub"
-            className="lobby-back-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onBackToHub();
-            }}
-          >
-            ← {t('backToHubBtn')}
-          </button>
-          <div className="cg-guide-actions-right">
-            <button
-              type="button"
-              id="angle-guide-prev-btn"
-              className="lobby-back-btn"
-              disabled={page === 0}
-              style={{ opacity: page === 0 ? 0.4 : 1 }}
-              onClick={() => onInstructionNav('prev')}
-            >
-              ← {t('prevStep')}
-            </button>
-            <button
-              type="button"
-              id="angle-guide-next-btn"
-              className="pill-btn cg-next-btn"
-              style={{ background: '#EF477A' }}
-              onClick={() => onInstructionNav('next')}
-            >
-              {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
-            </button>
-          </div>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 18, height: 14 }} />
+              <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                id="angle-guide-back-hub"
+                className="lobby-back-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onBackToHub();
+                }}
+              >
+                ← {t('backToHubBtn')}
+              </button>
+              <div className="cg-guide-actions-right">
+                <button
+                  type="button"
+                  id="angle-guide-prev-btn"
+                  className="lobby-back-btn"
+                  disabled={page === 0}
+                  style={{ opacity: page === 0 ? 0.4 : 1 }}
+                  onClick={() => onInstructionNav('prev')}
+                >
+                  ← {t('prevStep')}
+                </button>
+                <button
+                  type="button"
+                  id="angle-guide-next-btn"
+                  className="pill-btn cg-next-btn"
+                  style={{ background: '#EF477A' }}
+                  onClick={() => onInstructionNav('next')}
+                >
+                  {page < 2 ? `${t('nextStep')} →` : `${t('startRound1')} →`}
+                </button>
+              </div>
+            </>
+          )}
         </footer>
       </div>
     );
   }
 
-  // --- Phase 2: 3-2-1 Countdown ---
+  // --- Phase 2: 3-2-1 Countdown (Round 5 mounts the interruption stage early so it enters cinematically!) ---
   if (phase === 'countdown') {
     const countDisplay = Math.min(3, Math.max(1, secLeft || 1));
+    if (twist === 'round5_event' && round5Event) {
+      return (
+        <div id="angle-countdown-screen" className="cg-host cg-host--studio">
+          <div className="sg-show-wrap">
+            <div className="sg-show-topbar">
+              <span className="cg-pick-round-pill">{t('roundLabel', { n: round, total: totalRounds })}</span>
+              <span className="ag-twist-badge ag-twist-badge--r5">{t('angleTwistR5Badge')}</span>
+              <span className="cg-pick-round-pill" style={{ background: '#EF477A' }}>{countDisplay}</span>
+            </div>
+
+            <div className="sg-show-stage-box">
+              <div className="ag-stage-frame">
+                <AngleRound5Overlay
+                  event={round5Event}
+                  phase="countdown"
+                  phaseStartedAt={game?.phaseStartedAt}
+                  countdownMs={3800}
+                  clockOffsetMs={clockOffsetMs}
+                />
+                <div className="ag-countdown-overlay">
+                  <div key={countDisplay} className="ag-countdown-overlay-ring">
+                    <span className="ag-countdown-overlay-num">{countDisplay}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="cg-countdown-label" style={{ textAlign: 'center' }}>{t('getReady')}</div>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div className="cg-host">
+      <div id="angle-countdown-screen" className="cg-host">
         <div className="cg-countdown-stage">
           <span className="cg-round-badge">{t('roundLabel', { n: round, total: totalRounds })}</span>
+          {twist === 'float_rotate' && <span className="ag-twist-badge">{t('angleTwistFloatBadge')}</span>}
+          {twist === 'slit_scan' && <span className="ag-twist-badge">{t('angleTwistSlitBadge')}</span>}
           <div key={countDisplay} className="cg-countdown-ring">
             <span className="cg-countdown-num">{countDisplay}</span>
           </div>
@@ -513,9 +594,10 @@ export function AngleGameHost({
     );
   }
 
-  // --- Phase 3: Show Angle (5 seconds!) ---
+  // --- Phase 3: Show Angle (5 seconds — with R3 float/rotate, R4 blurred 1/6 slit scan, R5 live chaos!) ---
   if (phase === 'show') {
     const durationMs = 5000;
+    const elapsedMs = Math.max(0, nowMs - (game?.phaseStartedAt || nowMs));
     const remMs = Math.max(0, (game?.phaseEndsAt || nowMs) - nowMs);
     const pct = Math.max(0, Math.min(100, (remMs / durationMs) * 100));
     const displaySec = Math.min(5, Math.max(1, Math.ceil(remMs / 1000)));
@@ -525,40 +607,100 @@ export function AngleGameHost({
     const bTip = getBaseTip(baseTilt);
     const tTip = getRayTip(baseTilt, targetAngle);
 
+    // Round 3: smoothly float + gently rotate both angle lines together (keeping true angle constant!)
+    let groupTransform = undefined;
+    if (twist === 'float_rotate' && twistParams) {
+      const tSec = elapsedMs / 1000;
+      const seed = (twistParams.floatSeed || 1) * 0.13;
+      const dx = Math.sin(tSec * 1.15 + seed) * Math.min(140, twistParams.ampX || 120);
+      const dy = Math.sin(tSec * 1.72 + seed * 1.7) * Math.min(48, twistParams.ampY || 48);
+      const rot = (twistParams.rotDir || 1) * tSec * (twistParams.rotSpeedDegPerSec || 13);
+      groupTransform = `translate(${(VERTEX_X + dx).toFixed(1)} ${(500 + dy).toFixed(1)}) rotate(${rot.toFixed(2)}) scale(0.68) translate(${-VERTEX_X} ${-VERTEX_Y})`;
+    }
+
+    // Round 4: two blurred matte-black curtains leaving an exact 1/6 (16.67%) open slit sweeping across!
+    let slitOverlay = null;
+    if (twist === 'slit_scan' && twistParams) {
+      const slitPct = 100 / 6; // exact 1/6 open window
+      const prog = Math.max(0, Math.min(1, elapsedMs / durationMs));
+      // Smooth back-and-forth sweep so player sees both tips cleanly
+      const sweep = 0.5 - 0.5 * Math.cos(prog * Math.PI * 2);
+      const directed = (twistParams.slitDir || 1) > 0 ? sweep : 1 - sweep;
+      const startPct = 6 + directed * (88 - slitPct);
+      const endPct = startPct + slitPct;
+      if (twistParams.slitAxis === 'horizontal') {
+        slitOverlay = (
+          <>
+            <div className="ag-slit-curtain" style={{ top: -24, bottom: -24, left: -24, width: `calc(${startPct.toFixed(2)}% + 24px)` }} />
+            <div className="ag-slit-curtain" style={{ top: -24, bottom: -24, left: `${endPct.toFixed(2)}%`, right: -24 }} />
+          </>
+        );
+      } else {
+        slitOverlay = (
+          <>
+            <div className="ag-slit-curtain" style={{ left: -24, right: -24, top: -24, height: `calc(${startPct.toFixed(2)}% + 24px)` }} />
+            <div className="ag-slit-curtain" style={{ left: -24, right: -24, top: `${endPct.toFixed(2)}%`, bottom: -24 }} />
+          </>
+        );
+      }
+    }
+
     return (
-      <div id="angle-show-screen" className="cg-host cg-host--studio">
+      <div id="angle-show-screen" className="cg-host cg-host--studio" data-twist={twist}>
         <div className="sg-show-wrap">
           <div className="sg-show-topbar">
             <span className="cg-pick-round-pill">{t('roundLabel', { n: round, total: totalRounds })}</span>
-            <span className="cg-show-pill">{t('memorizeAngle')}</span>
+            {twist === 'float_rotate' ? (
+              <span className="ag-twist-badge">{t('angleTwistFloatBadge')}</span>
+            ) : twist === 'slit_scan' ? (
+              <span className="ag-twist-badge">{t('angleTwistSlitBadge')}</span>
+            ) : twist === 'round5_event' ? (
+              <span className="ag-twist-badge ag-twist-badge--r5">{t('angleTwistR5Badge')}</span>
+            ) : (
+              <span className="cg-show-pill">{t('memorizeAngle')}</span>
+            )}
             <span className="cg-pick-round-pill" style={{ background: '#EF477A' }}>5s</span>
           </div>
 
           <div className="sg-show-stage-box">
             <div className="ag-stage-frame">
               <svg viewBox={`0 0 ${ANGLE_STAGE_W} ${ANGLE_STAGE_H}`} className="ag-svg" preserveAspectRatio="xMidYMid meet">
-                <circle
-                  cx={VERTEX_X}
-                  cy={VERTEX_Y}
-                  r={RAY_LEN}
-                  fill="none"
-                  stroke="rgba(79,102,176,0.18)"
-                  strokeWidth="3"
-                  strokeDasharray="14 14"
-                />
-                <path d={buildAngleWedgePath(baseTilt, targetAngle, 165)} fill={rayColor} fillOpacity="0.24" />
-                <path d={buildAngleArcPath(baseTilt, targetAngle, 165)} fill="none" stroke={rayColor} strokeWidth="6" strokeLinecap="round" />
-                {/* Dark Base Line */}
-                <line x1={VERTEX_X} y1={VERTEX_Y} x2={bTip.x} y2={bTip.y} stroke="#0F172A" strokeWidth="14" strokeLinecap="round" />
-                <circle cx={bTip.x} cy={bTip.y} r="10" fill="#0F172A" />
-                {/* Vibrant Target Angle Ray */}
-                <line x1={VERTEX_X} y1={VERTEX_Y} x2={tTip.x} y2={tTip.y} stroke="#000000" strokeWidth="18" strokeLinecap="round" />
-                <line x1={VERTEX_X} y1={VERTEX_Y} x2={tTip.x} y2={tTip.y} stroke={rayColor} strokeWidth="11" strokeLinecap="round" />
-                <circle cx={tTip.x} cy={tTip.y} r="16" fill={rayColor} stroke="#000000" strokeWidth="5" />
-                <circle cx={tTip.x} cy={tTip.y} r="5.5" fill="#FFFFFF" />
-                {/* Vertex Pin */}
-                <circle cx={VERTEX_X} cy={VERTEX_Y} r="18" fill="#FFFFFF" stroke="#000000" strokeWidth="7" />
+                <g transform={groupTransform}>
+                  <circle
+                    cx={VERTEX_X}
+                    cy={VERTEX_Y}
+                    r={RAY_LEN}
+                    fill="none"
+                    stroke="rgba(79,102,176,0.18)"
+                    strokeWidth="3"
+                    strokeDasharray="14 14"
+                  />
+                  <path d={buildAngleWedgePath(baseTilt, targetAngle, 165)} fill={rayColor} fillOpacity="0.24" />
+                  <path d={buildAngleArcPath(baseTilt, targetAngle, 165)} fill="none" stroke={rayColor} strokeWidth="6" strokeLinecap="round" />
+                  {/* Dark Base Line */}
+                  <line x1={VERTEX_X} y1={VERTEX_Y} x2={bTip.x} y2={bTip.y} stroke="#0F172A" strokeWidth="14" strokeLinecap="round" />
+                  <circle cx={bTip.x} cy={bTip.y} r="10" fill="#0F172A" />
+                  {/* Vibrant Target Angle Ray */}
+                  <line x1={VERTEX_X} y1={VERTEX_Y} x2={tTip.x} y2={tTip.y} stroke="#000000" strokeWidth="18" strokeLinecap="round" />
+                  <line x1={VERTEX_X} y1={VERTEX_Y} x2={tTip.x} y2={tTip.y} stroke={rayColor} strokeWidth="11" strokeLinecap="round" />
+                  <circle cx={tTip.x} cy={tTip.y} r="16" fill={rayColor} stroke="#000000" strokeWidth="5" />
+                  <circle cx={tTip.x} cy={tTip.y} r="5.5" fill="#FFFFFF" />
+                  {/* Vertex Pin */}
+                  <circle cx={VERTEX_X} cy={VERTEX_Y} r="18" fill="#FFFFFF" stroke="#000000" strokeWidth="7" />
+                </g>
               </svg>
+
+              {slitOverlay}
+
+              {twist === 'round5_event' && round5Event && (
+                <AngleRound5Overlay
+                  event={round5Event}
+                  phase="show"
+                  phaseStartedAt={game?.phaseStartedAt}
+                  countdownMs={3800}
+                  clockOffsetMs={clockOffsetMs}
+                />
+              )}
             </div>
           </div>
 
@@ -575,7 +717,7 @@ export function AngleGameHost({
     );
   }
 
-  // --- Phase 4: Pick (Base Line Only on TV — 20 seconds!) ---
+  // --- Phase 4: Pick (Base Line Only on TV — 20 seconds; Round 5 exits smoothly!) ---
   if (phase === 'pick') {
     const durationMs = 20000;
     const remMs = Math.max(0, (game?.phaseEndsAt || nowMs) - nowMs);
@@ -613,6 +755,16 @@ export function AngleGameHost({
                 <circle cx={bTip.x} cy={bTip.y} r="10" fill="#0F172A" />
                 <circle cx={VERTEX_X} cy={VERTEX_Y} r="18" fill="#FFFFFF" stroke="#000000" strokeWidth="7" />
               </svg>
+
+              {twist === 'round5_event' && round5Event && (
+                <AngleRound5Overlay
+                  event={round5Event}
+                  phase="pick"
+                  phaseStartedAt={game?.phaseStartedAt}
+                  countdownMs={3800}
+                  clockOffsetMs={clockOffsetMs}
+                />
+              )}
             </div>
           </div>
 
@@ -759,17 +911,24 @@ export function AngleGameHost({
                 {t('yourMatchLegend')}
               </span>
             </div>
-            <button
-              type="button"
-              id="angle-spotlight-skip"
-              className="spot-skip-btn"
-              onClick={() => {
-                audioEngine.playSfx('click');
-                onSkipSpotlight?.();
-              }}
-            >
-              {t('skipRevealBtn')} ›
-            </button>
+            {hasController ? (
+              <div className="host-control-pill">
+                <CrownIcon style={{ width: 16, height: 12 }} />
+                <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                id="angle-spotlight-skip"
+                className="spot-skip-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onSkipSpotlight?.();
+                }}
+              >
+                {t('skipRevealBtn')} ›
+              </button>
+            )}
           </footer>
         </div>
       );
@@ -799,17 +958,24 @@ export function AngleGameHost({
 
           <footer className="cg-reveal-footer">
             <span />
-            <button
-              type="button"
-              id="angle-spotlight-skip"
-              className="spot-skip-btn"
-              onClick={() => {
-                audioEngine.playSfx('click');
-                onSkipSpotlight?.();
-              }}
-            >
-              {t('skipRevealBtn')} ›
-            </button>
+            {hasController ? (
+              <div className="host-control-pill">
+                <CrownIcon style={{ width: 16, height: 12 }} />
+                <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                id="angle-spotlight-skip"
+                className="spot-skip-btn"
+                onClick={() => {
+                  audioEngine.playSfx('click');
+                  onSkipSpotlight?.();
+                }}
+              >
+                {t('skipRevealBtn')} ›
+              </button>
+            )}
           </footer>
         </div>
       );
@@ -852,25 +1018,32 @@ export function AngleGameHost({
           <span className="cg-reveal-waiting">
             {t('waitingLeaderNext', { name: crownPlayer?.nickname || 'Leader' })}
           </span>
-          <button
-            type="button"
-            id="angle-next-round-btn"
-            className="pill-btn cg-next-btn"
-            onClick={() => {
-              audioEngine.playSfx('click');
-              onNextRound();
-            }}
-          >
-            {round < totalRounds
-              ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
-              : `${t('seeFinalBtn')} →`}
-          </button>
+          {hasController ? (
+            <div className="host-control-pill">
+              <CrownIcon style={{ width: 16, height: 12 }} />
+              <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              id="angle-next-round-btn"
+              className="pill-btn cg-next-btn"
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onNextRound();
+              }}
+            >
+              {round < totalRounds
+                ? `${t('nextRoundBtn', { n: round + 1, total: totalRounds })} →`
+                : `${t('seeFinalBtn')} →`}
+            </button>
+          )}
         </footer>
       </div>
     );
   }
 
-  // --- Phase 6: Final 3-Round Champion ---
+  // --- Phase 6: Final 5-Round Champion ---
   const champ = finalStandings[0];
   const totalFinal = finalPodiumOrder.length;
 
@@ -976,42 +1149,51 @@ export function AngleGameHost({
       </div>
 
       <footer className="cg-final-actions">
-        <button
-          type="button"
-          id="angle-play-again-btn"
-          className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(0)}
-          onClick={() => {
-            audioEngine.playSfx('startPress');
-            onPlayAgain();
-          }}
-        >
-          {t('playAgainBtn')}
-        </button>
-        <button
-          type="button"
-          id="angle-back-hub-btn"
-          className={`lobby-back-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(1)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToHub();
-          }}
-        >
-          {t('backToHubBtn')}
-        </button>
-        <button
-          type="button"
-          id="angle-back-lobby-btn"
-          className={`lobby-back-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
-          onMouseEnter={() => setFinalFocusIdx(2)}
-          onClick={() => {
-            audioEngine.playSfx('click');
-            onBackToLobby();
-          }}
-        >
-          ← {t('backToLobbyBtn')}
-        </button>
+        {hasController ? (
+          <div className="host-control-pill">
+            <CrownIcon style={{ width: 18, height: 14 }} />
+            <span>{t('hostLockedBadge', { name: crownPlayer?.nickname || 'Leader' })}</span>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              id="angle-play-again-btn"
+              className={`pill-btn cg-next-btn ${finalFocusIdx === 0 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(0)}
+              onClick={() => {
+                audioEngine.playSfx('startPress');
+                onPlayAgain();
+              }}
+            >
+              {t('playAgainBtn')}
+            </button>
+            <button
+              type="button"
+              id="angle-back-hub-btn"
+              className={`lobby-back-btn ${finalFocusIdx === 1 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(1)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToHub();
+              }}
+            >
+              {t('backToHubBtn')}
+            </button>
+            <button
+              type="button"
+              id="angle-back-lobby-btn"
+              className={`lobby-back-btn ${finalFocusIdx === 2 ? 'tv-focused' : ''}`}
+              onMouseEnter={() => setFinalFocusIdx(2)}
+              onClick={() => {
+                audioEngine.playSfx('click');
+                onBackToLobby();
+              }}
+            >
+              ← {t('backToLobbyBtn')}
+            </button>
+          </>
+        )}
       </footer>
     </div>
   );
